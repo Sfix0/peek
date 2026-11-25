@@ -1,0 +1,318 @@
+use image::RgbaImage;
+use std::mem::size_of;
+use windows::core::BOOL;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn PrintWindow(hwnd: HWND, hdcblt: HDC, nflags: u32) -> BOOL;
+}
+
+/// PrintWindow flag: ask DWM for the fully composited window surface instead of WM_PRINT.
+const PW_RENDERFULLCONTENT: u32 = 2;
+
+/// Capture the whole desktop (all monitors / virtual screen) into an RGBA image.
+pub fn capture_desktop(include_cursor: bool) -> Option<(RgbaImage, i32, i32, u32, u32)> {
+    unsafe {
+        let x = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        let width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        let height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+
+        let hdc_screen = GetDC(None);
+        if hdc_screen.is_invalid() {
+            return None;
+        }
+
+        let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
+        if hdc_mem.is_invalid() {
+            let _ = ReleaseDC(None, hdc_screen);
+            return None;
+        }
+
+        let hbm = CreateCompatibleBitmap(hdc_screen, width, height);
+        if hbm.is_invalid() {
+            let _ = DeleteDC(hdc_mem);
+            let _ = ReleaseDC(None, hdc_screen);
+            return None;
+        }
+
+        let old_bm = SelectObject(hdc_mem, hbm.into());
+        let _ = BitBlt(hdc_mem, 0, 0, width, height, Some(hdc_screen), x, y, SRCCOPY);
+
+        if include_cursor {
+            draw_cursor(hdc_mem, x, y);
+        }
+
+        let mut bi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height, // negative for top-down DIB
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let mut raw_pixels = vec![0u8; (width * height * 4) as usize];
+        let lines = GetDIBits(
+            hdc_mem,
+            hbm,
+            0,
+            height as u32,
+            Some(raw_pixels.as_mut_ptr() as *mut _),
+            &mut bi,
+            DIB_RGB_COLORS,
+        );
+
+        SelectObject(hdc_mem, old_bm);
+        let _ = DeleteObject(hbm.into());
+        let _ = DeleteDC(hdc_mem);
+        let _ = ReleaseDC(None, hdc_screen);
+
+        if lines == 0 {
+            return None;
+        }
+
+        // Convert BGRA (Windows DIB) to RGBA
+        for chunk in raw_pixels.chunks_exact_mut(4) {
+            let b = chunk[0];
+            let r = chunk[2];
+            chunk[0] = r;
+            chunk[2] = b;
+            chunk[3] = 255;
+        }
+
+        let img = RgbaImage::from_raw(width as u32, height as u32, raw_pixels)?;
+        Some((img, x, y, width as u32, height as u32))
+    }
+}
+
+/// Draw the current mouse cursor onto `hdc_mem` at its virtual-screen position.
+unsafe fn draw_cursor(hdc_mem: HDC, virtual_x: i32, virtual_y: i32) {
+    unsafe {
+        let mut ci = CURSORINFO {
+            cbSize: size_of::<CURSORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetCursorInfo(&mut ci).is_err()
+            || (ci.flags.0 & CURSOR_SHOWING.0) == 0
+            || ci.hCursor.is_invalid()
+        {
+            return;
+        }
+
+        let mut icon_info = ICONINFO::default();
+        let (hx, hy) = if GetIconInfo(ci.hCursor.into(), &mut icon_info).is_ok() {
+            if !icon_info.hbmMask.is_invalid() {
+                let _ = DeleteObject(icon_info.hbmMask.into());
+            }
+            if !icon_info.hbmColor.is_invalid() {
+                let _ = DeleteObject(icon_info.hbmColor.into());
+            }
+            (icon_info.xHotspot as i32, icon_info.yHotspot as i32)
+        } else {
+            (0, 0)
+        };
+
+        let _ = DrawIconEx(
+            hdc_mem,
+            ci.ptScreenPos.x - virtual_x - hx,
+            ci.ptScreenPos.y - virtual_y - hy,
+            ci.hCursor.into(),
+            0,
+            0,
+            0,
+            None,
+            DI_NORMAL,
+        );
+    }
+}
+
+/// Render the window into a bitmap even if it is covered by other windows.
+///
+/// Returns the rendered image together with the screen rect it belongs to, so the
+/// caller can composite it back into the desktop screenshot.
+pub fn capture_window_direct(hwnd: HWND) -> Option<(RgbaImage, [i32; 4])> {
+    unsafe {
+        let mut visual_rect = RECT::default();
+        let res = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut visual_rect as *mut _ as _,
+            size_of::<RECT>() as u32,
+        );
+        if res.is_err() {
+            let _ = GetWindowRect(hwnd, &mut visual_rect);
+        }
+
+        let mut win_rect = RECT::default();
+        let _ = GetWindowRect(hwnd, &mut win_rect);
+
+        let v_width = visual_rect.right - visual_rect.left;
+        let v_height = visual_rect.bottom - visual_rect.top;
+
+        if v_width <= 0 || v_height <= 0 {
+            return None;
+        }
+
+        let bounds = [
+            visual_rect.left,
+            visual_rect.top,
+            visual_rect.right,
+            visual_rect.bottom,
+        ];
+
+        let full_width = (win_rect.right - win_rect.left).max(v_width);
+        let full_height = (win_rect.bottom - win_rect.top).max(v_height);
+
+        let offset_x = (visual_rect.left - win_rect.left).max(0) as u32;
+        let offset_y = (visual_rect.top - win_rect.top).max(0) as u32;
+
+        let try_capture = |flags: u32| -> Option<RgbaImage> {
+            let full_img = capture_window_bitmap(hwnd, full_width, full_height, flags)?;
+            if is_blank(&full_img) {
+                return None;
+            }
+            if full_img.width() >= offset_x + v_width as u32
+                && full_img.height() >= offset_y + v_height as u32
+            {
+                let mut cropped = RgbaImage::new(v_width as u32, v_height as u32);
+                for y in 0..v_height as u32 {
+                    for x in 0..v_width as u32 {
+                        cropped.put_pixel(x, y, *full_img.get_pixel(offset_x + x, offset_y + y));
+                    }
+                }
+                Some(cropped)
+            } else {
+                Some(full_img)
+            }
+        };
+
+        if let Some(img) = try_capture(PW_RENDERFULLCONTENT) {
+            return Some((img, bounds));
+        }
+
+        if let Some(img) = try_capture(0) {
+            return Some((img, bounds));
+        }
+
+        // If PrintWindow failed because the occluded window was throttled by DWM,
+        // briefly surface it with SWP_NOACTIVATE so DWM composites it:
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+        let res = try_capture(PW_RENDERFULLCONTENT).or_else(|| try_capture(0));
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_NOTOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+
+        if let Some(img) = res {
+            return Some((img, bounds));
+        }
+
+        None
+    }
+}
+
+/// Ask a window to paint itself into an off-screen bitmap (`PrintWindow`).
+fn capture_window_bitmap(hwnd: HWND, width: i32, height: i32, flags: u32) -> Option<RgbaImage> {
+    unsafe {
+        let hdc_screen = GetDC(None);
+        if hdc_screen.is_invalid() {
+            return None;
+        }
+
+        let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
+        if hdc_mem.is_invalid() {
+            let _ = ReleaseDC(None, hdc_screen);
+            return None;
+        }
+
+        let hbm = CreateCompatibleBitmap(hdc_screen, width, height);
+        if hbm.is_invalid() {
+            let _ = DeleteDC(hdc_mem);
+            let _ = ReleaseDC(None, hdc_screen);
+            return None;
+        }
+
+        let old_bm = SelectObject(hdc_mem, hbm.into());
+        let success = PrintWindow(hwnd, hdc_mem, flags);
+
+        let mut bi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let mut raw_pixels = vec![0u8; (width * height * 4) as usize];
+        let lines = GetDIBits(
+            hdc_mem,
+            hbm,
+            0,
+            height as u32,
+            Some(raw_pixels.as_mut_ptr() as *mut _),
+            &mut bi,
+            DIB_RGB_COLORS,
+        );
+
+        SelectObject(hdc_mem, old_bm);
+        let _ = DeleteObject(hbm.into());
+        let _ = DeleteDC(hdc_mem);
+        let _ = ReleaseDC(None, hdc_screen);
+
+        if !success.as_bool() || lines == 0 {
+            return None;
+        }
+
+        for chunk in raw_pixels.chunks_exact_mut(4) {
+            let b = chunk[0];
+            let r = chunk[2];
+            chunk[0] = r;
+            chunk[2] = b;
+            chunk[3] = 255;
+        }
+
+        RgbaImage::from_raw(width as u32, height as u32, raw_pixels)
+    }
+}
+
+/// A completely uniform bitmap means `PrintWindow` painted nothing useful
+/// (black / white / transparent), which happens for some GPU-accelerated windows.
+fn is_blank(img: &RgbaImage) -> bool {
+    let mut pixels = img.pixels();
+    let Some(first) = pixels.next() else {
+        return true;
+    };
+    let (r, g, b) = (first[0], first[1], first[2]);
+    !pixels.any(|p| p[0] != r || p[1] != g || p[2] != b)
+}
