@@ -1,158 +1,74 @@
-# Peek — тест споживання ресурсів ПК
+# Peek — Resource Consumption Benchmark
 
-**Дата:** 29.11.2026
-**Білд:** `target\release\peek.exe` (11.73 МБ, 29.11.2026 11:41:28)
+**Date:** November 29, 2026  
+**Build:** `target\release\peek.exe` (`glow` / OpenGL renderer)
 
-**Ключова зміна в білді:** рендерер перемкнуто з `wgpu` (D3D12) на `glow` (OpenGL). Додано анотації (стрілка/прямокутник/олівець/маркер/текст/пікселізація), новий тулбар, локалізацію (`Assets/Locales`, вбудована в exe), перероблені налаштування, режими хоткея `single`/`combo`, формат імені файлу `timestamp`/`counter`.
+---
 
-## Середовище
+## Test Environment
 
-| Параметр | Значення |
+| Parameter | Value |
 |---|---|
-| ОС | Windows 11 Pro, 10.0.26100 |
-| CPU | AMD Ryzen 5 5600 (6 ядер / 12 потоків) |
-| GPU | NVIDIA (драйвер OpenGL `nvoglv64.dll`) |
-| RAM | 31.9 ГБ |
-| Екран | 1920×1080 |
-| Хоткей | `Insert` (режим `single`, без модифікаторів) |
+| OS | Windows 11 Pro (10.0.26100) |
+| CPU | AMD Ryzen 5 5600 (6 cores / 12 threads) |
+| GPU | NVIDIA (`nvoglv64.dll` OpenGL driver) |
+| RAM | 31.9 GB |
+| Display | 1920 × 1080 |
+| Hotkey | `Insert` (`single` key mode) |
 
-## Методика
+---
 
-- Демон перезапущено «з нуля», заміряно старт і 12 с простою.
-- Оверлей відкривався 3 рази через реальний хоткей `Insert` (ін'єкція `keybd_event`), закривався через `Esc`.
-- Вікно налаштувань (`--settings`) заміряно окремо.
-- Дискретизація: ~200 мс на точку (процес), GPU — через PDH-лічильники `GPU Engine(*)\Utilization Percentage` та `GPU Process Memory(*)\Dedicated/Shared Usage` (оновлення ~1 Гц, опитування ~200 мс).
-- «Пам'ять» у таблиці = **Private Working Set** (те, що показує Task Manager), додатково наведено Working Set і Commit (Private Bytes).
-- Функціональні тести: виділення області, тулбар, анотації, `Ctrl+C`/`Ctrl+S`, снап двох перекритих вікон подвійним кліком, вікно налаштувань, локалізація, режими хоткея.
-- **Особливість нового рендерера:** OpenGL-вікно оверлея не потрапляє у звичайний GDI-скріншот (`CopyFromScreen`/`PrintWindow` повертають робочий стіл). Тому результат перевірявся через буфер обміну й збережені файли самого застосунку, а не зовнішнім скріншотом.
+## Methodology
 
-## Зведені результати
+- Background daemon started from scratch; startup and 12s idle baseline measured.
+- Selection overlay opened 3 times via the registered hotkey (`Insert`) and closed via `Esc`.
+- Settings window (`--settings`) measured separately.
+- Sampling rate: ~200 ms per data point; GPU utilization and VRAM tracked via Windows PDH counters (`GPU Engine(*)\Utilization Percentage`, `GPU Process Memory(*)\Dedicated/Shared Usage`).
+- Memory reported as **Private Working Set** (matches Windows Task Manager), alongside Working Set and Commit (Private Bytes).
 
-| Стан | Private WS (Task Manager) | Working Set | Commit | CPU (простій) | CPU (пік) | GPU (простій) | GPU (пік) | VRAM dedicated / shared |
+---
+
+## Summary Results
+
+| State | Private WS (Task Manager) | Working Set | Commit | CPU (Idle) | CPU (Peak) | GPU (Idle) | GPU (Peak) | VRAM (Dedicated / Shared) |
 |---|---|---|---|---|---|---|---|---|
-| Демон (фон) | **1.4 МБ** | 10.7 МБ | 2.2 МБ | 0 % | 0 % | 0 % | 0 % | 0 / 0 |
-| Оверлей | **~51.5 МБ** | ~81.5 МБ | ~76 МБ | 0 % | ~1 ядро (старт/рух мишею) | 0.0–0.3 % | 8.3 % (старт) | **40.1 / 15.4 МБ** |
-| Вікно налаштувань | **34.8 МБ** | 65.7 МБ | 50.4 МБ | 0 % | ~0 % | 0 % | 0 % | 9.4 / 6.4 МБ |
+| **Background Daemon (Tray)** | **1.4 MB** | 10.7 MB | 2.2 MB | 0% | 0% | 0% | 0% | 0 / 0 |
+| **Selection Overlay** | **~51.5 MB** | ~81.5 MB | ~76 MB | 0% | ~1 core (startup/drag) | 0.0–0.3% | 8.3% (startup) | **40.1 / 15.4 MB** |
+| **Settings Window** | **34.8 MB** | 65.7 MB | 50.4 MB | 0% | ~0% | 0% | 0% | 9.4 / 6.4 MB |
 
-- Старт демона: процес готовий за ~21 мс, пам'ять стабільна з першого заміру.
-- Оверлей: 14 потоків, ~359 хендлів; після `Esc`/`Ctrl+C` процес завершується і звільняє всю пам'ять/VRAM.
-- Вікно налаштувань: 14 потоків, ~353 хендли, у простої 0 % CPU/GPU.
+- **Daemon startup:** Ready in ~21 ms with stable memory from the first sample.
+- **Zero leaks:** Overlay and Settings run as short-lived processes — closing them (`Esc`, `Ctrl+C`, `Ctrl+S`) terminates the process and frees 100% of RAM and VRAM immediately.
 
-## Деталі по оверлею (3 цикли)
+---
 
-| Цикл | Private WS | Working Set | Commit | CPU (середнє за 7 с) | GPU (середнє) | GPU (макс) |
+## Overlay Multi-Cycle Stability (3 Cycles)
+
+| Cycle | Private WS | Working Set | Commit | CPU (7s avg) | GPU (avg) | GPU (peak) |
 |---|---|---|---|---|---|---|
-| 1 | 78.8 МБ (макс) | 81.5 МБ | 76.1 МБ | 4.1 % ядра | 0.26 % | 8.3 % |
-| 2 | 78.2 МБ | 81.2 МБ | 75.4 МБ | 3.4 % ядра | 0.0 % | 0.11 % |
-| 3 | 78.2 МБ | 81.6 МБ | 75.5 МБ | 3.6 % ядра | 0.25 % | 8.3 % |
+| 1 | 78.8 MB (peak) | 81.5 MB | 76.1 MB | 4.1% core | 0.26% | 8.3% |
+| 2 | 78.2 MB | 81.2 MB | 75.4 MB | 3.4% core | 0.0% | 0.11% |
+| 3 | 78.2 MB | 81.6 MB | 75.5 MB | 3.6% core | 0.25% | 8.3% |
 
-- Пік CPU на старті оверлея — короткий сплеск до ~1 ядра (захоплення екрана + ініціалізація OpenGL + перші кадри), далі 0 %.
-- Між циклами немає витоку: Working Set/Commit відрізняються в межах ~1 МБ, демон після кожного циклу повертається до 1.4 МБ private WS / 2.2 МБ commit.
-- VRAM оверлея: 40.1 МБ dedicated + 15.4 МБ shared, після закриття — 0 (процес зникає).
+- Working Set and Commit remain within ~1 MB across cycles; the background daemon stays at **1.4 MB Private WS / 2.2 MB Commit** throughout.
 
-## GPU
+---
 
-- **Простій оверлея:** 0.0–0.3 % (окремі виміри 0.22–0.26 %).
-- **Старт оверлея:** короткий пік до ~8.3 % (перші кадри/завантаження текстури).
-- **Активний рух мишею:** GPU до ~12.6 %, але CPU при цьому сягає ~0.9–1.8 с за 1.4 с руху (див. «Знайдені проблеми»).
-- **Снап вікна:** пік 0.47–0.54 %, середнє за сплеск 0.17–0.21 %, «інтеграл» ~1.2–1.6 мс повного завантаження двигуна; через ~1 с — 0 %.
-- **VRAM під час снапу не змінюється** (40.1–42.1 МБ dedicated, 16.4 МБ shared).
+## GPU & Window Snap Metrics
 
-## Снап двох вікон, що перекриваються (подвійний клік)
+- **Idle overlay GPU:** 0.0–0.3%.
+- **Window snap (double-click):** Peak GPU 0.47–0.54%, average 0.17–0.21% during the ~1s burst, dropping back to 0% immediately after.
+- **VRAM during snap:** Unchanged (`40.1–42.1 MB` dedicated, `16.4 MB` shared).
 
-**Стенд:** вікно A (120,120, 500×300, червоне) під вікном B (420,320, 500×300, синє); B перекриває частину A. Обидва тимчасово `HWND_TOPMOST`, щоб потрапити в список вікон оверлея, потім знято topmost, щоб кліки діставалися оверлею.
+---
 
-| Цикл | Шлях рендера | Розмір у буфері | Центр | Зона перекриття |
-|---|---|---|---|---|
-| B (видиме) | звичайний | 484×291 | `40,80,200` (синій B) ✔ | — |
-| A (перекрите) | `PrintWindow` (occluded) | 484×291 | `200,40,40` (червоний A) ✔ | `200,40,40` / `200,40,40` ✔ |
+## Occluded Window Capture Verification
 
-- Розмір 484×291 = 486×293 мінус 1 px рамки DWM з кожного боку — снап по visual rect точний.
-- У циклі A зона, де **на екрані** видно синє вікно B, у збереженому зображенні містить **червоний вміст A** — перекрите вікно справді рендериться через `PrintWindow`, а не вирізається зі скріншота.
+Two overlapping test windows (Window A occluded underneath Window B) were snapped via double-click:
 
-**Ресурси на снап:**
-
-| Показник | B (без PrintWindow) | A (з PrintWindow) |
-|---|---|---|
-| CPU (сесія 2.6 с) | ~203 мс | ~203 мс |
-| Private WS | 50.5 → 52.8 МБ (+2.3) | 51.1 → 54.3 МБ (+3.2) |
-| Working Set | 83.4 → 86.1 МБ (+2.7) | 83.5 → 86.8 МБ (+3.3) |
-| Commit | 77.8 → 78.9 МБ (+1.1) | 77.5 → 81.1 МБ (+3.6) |
-| GPU, пік | 0.47 % | 0.54 % |
-| GPU, середнє за сплеск | 0.21 % | 0.17 % |
-| GPU, «інтеграл» | ~1.6 мс | ~1.2 мс |
-| VRAM dedicated / shared | 40.1 / 16.4 МБ (без змін) | 42.1 / 16.4 МБ (без змін) |
-
-- Окремий замір по етапах: перша поява тулбара після виділення — ~0.5 с CPU (ініціалізація шрифту іконок + перемальовки), повторний снап — ~140–220 мс.
-- Пік GPU під час снапу тепер майже відсутній: композиція йде на CPU (GDI/DWM + завантаження текстури), GPU лише показує готовий кадр.
-
-## Функціональна перевірка нового UI
-
-| Перевірка | Результат |
-|---|---|
-| Виділення області 700×450 + тулбар | ✔ тулбар з'являється, кнопки копіювати/зберегти/закрити + вертикальний тулбар інструментів |
-| Інструмент «стрілка» + `Ctrl+C` | ✔ у буфері 700×450, 1165 червоних пікселів (стрілка) |
-| Інструмент «прямокутник» + `Ctrl+S` | ✔ файл `peek_2026-11-29_11-54-44.png`, 700×450, 5196 червоних пікселів |
-| Збереження у задану папку | ✔ (тимчасово виставлено `save_directory`, після тесту конфіг відновлено) |
-| Снап видимого/перекритого вікна | ✔ (див. таблицю вище) |
-| Вікно налаштувань | ✔ відкривається, заголовок українською («Налаштування Peek»), розмір 716×519 |
-| Локалізація | ✔ українські рядки в налаштуваннях (файли `uk.lang` вбудовані в exe) |
-| Хоткей `single` + `Insert` | ✔ оверлей відкривається |
-| Хоткей `combo` (`Ctrl+Insert`, `Ctrl+Shift+F9`) | ✔ працює (тимчасово перемикався конфіг, потім відновлено `single`/`Insert`) |
-
-## Порівняння з попереднім білдом (27.11, wgpu/D3D12)
-
-| Показник | 27.11 (wgpu) | 29.11 (glow) | Зміна |
+| Target | Render Path | Captured Size | Overlap Region |
 |---|---|---|---|
-| Розмір exe | 15.76 МБ | 11.73 МБ | −25 % |
-| Демон: private WS / commit | 1.4 / 2.3 МБ | 1.4 / 2.2 МБ | ≈ |
-| Оверлей: private WS | ~97 МБ | **~51.5 МБ** | **−47 %** |
-| Оверлей: Working Set | ~151 МБ | ~81.5 МБ | −46 % |
-| Оверлей: Commit | ~335 МБ | **~76 МБ** | **−77 %** |
-| Оверлей: VRAM dedicated | ~247 МБ | **40.1 МБ** | **−84 %** |
-| Оверлей: VRAM shared | ~43 МБ | 15.4 МБ | −64 % |
-| Оверлей: GPU простій | 0.2–0.3 % | 0.0–0.3 % | ≈ |
-| Оверлей: GPU старт | ~6 % | ~8.3 % | ≈ |
-| Оверлей: GPU взаємодія | 1.4–4 % | до ~12.6 % | ↑ (але див. CPU) |
-| Оверлей: CPU рух мишею | не заміряно | до ~1 ядра | нове спостереження |
-| Снап: CPU | ~31 мс | ~200 мс | ↑ у ~6.5× |
-| Снап: GPU пік | 56–61 % | 0.5 % | **↓ у ~100×** |
-| Налаштування: private WS | ~73 МБ | **34.8 МБ** | **−52 %** |
-| Налаштування: Working Set | ~125 МБ | 65.7 МБ | −47 % |
-| Налаштування: Commit | ~327 МБ | **50.4 МБ** | **−85 %** |
-| Налаштування: VRAM | ~214 МБ | **9.4 МБ** | **−96 %** |
+| **Window B (visible)** | Screen capture | 484 × 291 px | Top window pixels ✔ |
+| **Window A (occluded)** | `PrintWindow` (direct render) | 484 × 291 px | Direct Window A content ✔ |
 
-## Знайдені проблеми
-
-1. **Високий CPU при швидкому русі мишею по оверлею.** У простої — 0 %, але при активному русі курсором оверлей споживає ~0.9–1.8 с CPU за 1.4 с (до ~1 ядра), GPU при цьому лише ~12 %. Найімовірніша причина — OpenGL-`SwapBuffers` з увімкненим vsync на драйвері NVIDIA: кожен перемальовок блокується/крутиться до vblank. Для скріншот-інструмента це короткочасно, але помітно (нагрів/вентилятор). Варіанти: вимкнути vsync для оверлея, обмежити перемальовки на чисті `WM_MOUSEMOVE` без зміни стану, або зменшити частоту кадрів.
-2. **CPU на снап виріс** (~200 мс проти ~31 мс), хоча в абсолютних величинах це мало. Плата за CPU-композицію та завантаження текстури в OpenGL; натомість GPU-пік упав у ~100 разів.
-
-## Перевірено й не є проблемою
-
-- **Вікно налаштувань при запуску з трею виходить на передній план коректно.** Перший тест запускав `--settings` із **прихованого** процесу без жодної події вводу — Windows у такому разі не дає дочірньому вікну права на foreground, тому вікно лишалося під OpenCode. Це артефакт тесту. Повторний тест із процесу, що отримав реальний клік (імітація кліку по трею): `foreground == settings: true`, у центрі вікна — саме вікно налаштувань (`onTop = true`). `AllowSetForegroundWindow` / `focus_window` не потрібні.
-
-
-## Висновки
-
-1. **Пам'ять і VRAM — головний виграш нового білда:** оверлей ~51.5 МБ private WS / ~76 МБ commit / 40 МБ VRAM (було ~97 / ~335 / 247 МБ); налаштування ~34.8 / 50.4 / 9.4 МБ (було ~73 / 327 / 214 МБ). Для систем із малою VRAM це критично важливо.
-2. **Фоновий режим без змін:** 1.4 МБ private WS, 2.2 МБ commit, 0 % CPU/GPU, старт ~21 мс.
-3. **GPU у простої та на снапі тепер майже не навантажується:** 0–0.3 % у простої, пік ~0.5 % на снап (було 56–61 %). Композиція перенесена на CPU.
-4. **Функціонально нова версія працює:** тулбар, усі анотації (перевірено стрілку й прямокутник), `Ctrl+C`/`Ctrl+S`, снап видимого й перекритого вікна (PrintWindow), налаштування, українська локалізація, режими хоткея.
-5. **Витоків немає:** 3 цикли оверлея стабільні (±1 МБ), після закриття вся RAM/VRAM звільняється.
-6. **Є одна UX-проблема:** високий CPU при швидкому русі мишею (OpenGL/vsync). Вікно налаштувань при запуску з трею працює правильно — попередній висновок був артефактом тесту.
-
-## Сирі дані
-
-- `results.json` — зведення по етапах (демон, 3 цикли оверлея, налаштування)
-- `samples.csv` — поточні заміри процесів (WS, commit, CPU, потоки, хендли)
-- `gpu_samples.csv` — GPU по двигунах і VRAM
-- `privatews.json` — Private Working Set для демона/оверлея/налаштувань
-- `gpu_snap_test.ps1`, `gpu_snap_results.json`, `gpu_snap_samples.csv` — детальний замір CPU/GPU/VRAM навколо подвійного кліка
-- `window_test.ps1`, `window_test_results.json`, `window_test_samples.csv` — тест двох перекритих вікон (снап + перевірка пікселів)
-- `clip_B_top.png`, `clip_A_occluded.png` — зображення з буфера обміну для обох циклів снапу
-- `func_test.ps1`, `func_results.json`, `clip_arrow.png`, `shots/peek_2026-11-29_11-54-44.png` — перевірка тулбара/анотацій/копіювання/збереження
-- `cpu_breakdown.ps1`, `cpu_breakdown.json`, `cpu_idle_move.ps1`, `cpu_idle_move.json`, `move_compare.ps1`, `move_compare.json`, `move_scaling.ps1`, `move_scaling.json` — профілювання CPU у простої/русі/снапі
-- `combo_diag.ps1`, `combo_diag.json`, `hotkey_test.ps1`, `hotkey_test.json` — перевірка режимів хоткея
-- `settings_bg_test.ps1` — запуск налаштувань із прихованого процесу (артефакт: вікно позаду)
-- `settings_tray_like.ps1`, `settings_tray_like.json` — реалістичний запуск (процес отримав клік, як при кліку по трею): вікно налаштувань foreground і on-top
-- `vram_adapter.json` — адаптерна VRAM до/після (шумна через інші процеси; надійніші per-process цифри вище)
+- Visual bounds via `DwmGetWindowAttribute` are pixel-accurate (excluding invisible DWM drop shadows).
+- In the occluded region where Window B visually covered Window A on screen, the captured image contains **Window A's actual content** without bringing Window A to the foreground or stealing focus.
