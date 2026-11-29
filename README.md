@@ -3,7 +3,7 @@
 > Fast, lightweight, and smart screenshot tool for Windows — built in pure **Rust** with **egui (glow/OpenGL)**, featuring built-in annotations and direct capture of occluded windows.
 
 <p align="center">
-  <img src="Assets/banner.png" alt="Peek — Fast, lightweight & smart screenshot tool for Windows" />
+  <img src=".github/assets/banner.png" alt="Peek — Fast, lightweight & smart screenshot tool for Windows" />
 </p>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -15,7 +15,7 @@
 
 ---
 
-## <img src="Assets/icons/star.svg" width="20" height="20"> Key Highlights
+## <img src=".github/assets/icons/star.svg" width="20" height="20"> Key Highlights
 
 * **Ultra-Light Background Daemon (`1.4 MB` RAM):** Runs silently in the system tray using pure Win32 API (`RegisterHotKey` + `GetMessageW`) with **0% CPU/GPU** usage and **no console window**. The OpenGL overlay process spawns only when taking a screenshot and frees all RAM/VRAM immediately on close.
 * **Direct Occluded Window Capture:** Double-click any window to snap precisely to its visual bounds (`DwmGetWindowAttribute`, excluding invisible Windows 10/11 drop shadows). If the window is partially or fully covered by other windows, Peek renders it directly via `PrintWindow(PW_RENDERFULLCONTENT)` (with `WM_PRINT` fallback) **without bringing it to the foreground or stealing focus**.
@@ -26,7 +26,7 @@
 
 ---
 
-## <img src="Assets/icons/speed.svg" width="20" height="20"> Resource Footprint
+## <img src=".github/assets/icons/speed.svg" width="20" height="20"> Resource Footprint
 
 Measured on Windows 11 Pro (1920×1080, release build, `glow` OpenGL renderer — see [RESOURCE_TEST.md](RESOURCE_TEST.md) for full methodology):
 
@@ -38,7 +38,7 @@ Measured on Windows 11 Pro (1920×1080, release build, `glow` OpenGL renderer �
 
 ---
 
-## <img src="Assets/icons/keyboard.svg" width="20" height="20"> Shortcuts & Controls
+## <img src=".github/assets/icons/keyboard.svg" width="20" height="20"> Shortcuts & Controls
 
 | Action | Shortcut / Gesture |
 |:---|:---|
@@ -54,7 +54,7 @@ Measured on Windows 11 Pro (1920×1080, release build, `glow` OpenGL renderer �
 
 ---
 
-## <img src="Assets/icons/settings.svg" width="20" height="20"> CLI & Configuration
+## <img src=".github/assets/icons/settings.svg" width="20" height="20"> CLI & Configuration
 
 Peek stores its settings in `config.toml` next to the executable (auto-created on first launch) and can also be configured visually via **Tray → Settings...**:
 
@@ -66,14 +66,13 @@ peek.exe --settings   # Open settings window directly (-s)
 
 ---
 
-## <img src="Assets/icons/folder.svg" width="20" height="20"> Project Structure
+## <img src=".github/assets/icons/folder.svg" width="20" height="20"> Project Structure
 
 ```text
 peek/
+├── .github/assets/   # README banner & section icons
 ├── Assets/
 │   ├── Locales/      # Plain-text runtime translations (en, uk, de, es, fr, pl, pt)
-│   ├── icons/        # README section icons
-│   └── banner.png    # Project banner
 ├── src/
 │   ├── i18n/         # Locale loader & embedded fallbacks
 │   ├── overlay/      # Selection overlay, annotations & toolbars
@@ -89,7 +88,7 @@ peek/
 
 ---
 
-## <img src="Assets/icons/rocket.svg" width="20" height="20"> Getting Started
+## <img src=".github/assets/icons/rocket.svg" width="20" height="20"> Getting Started
 
 ### 1. Download Releases
 
@@ -109,6 +108,6 @@ The optimized binary will be generated at `target/release/peek.exe`.
 
 ---
 
-## <img src="Assets/icons/license.svg" width="20" height="20"> License
+## <img src=".github/assets/icons/license.svg" width="20" height="20"> License
 
 This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
