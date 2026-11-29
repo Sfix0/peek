@@ -91,7 +91,11 @@ peek/
 
 ## <img src="Assets/icons/rocket.svg" width="20" height="20"> Getting Started
 
-### Build from Source
+### 1. Download Releases
+
+Pre-built Windows binaries are available on the [**Releases**](https://github.com/Sfix0/peek/releases) page — just download `peek.exe` (or the `.zip` archive) and run it. No installation required.
+
+### 2. Build from Source
 
 Requires the **Rust** toolchain (`edition 2024`) on Windows:
 
