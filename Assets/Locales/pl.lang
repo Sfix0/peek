@@ -1,0 +1,134 @@
+# ─── Peek — Polish locale ────────────────────────────────────────────────────
+
+lang_name = Polski
+
+# ─── Errors (main.rs) ───
+err_capture_screen = Nie udało się przechwycić ekranu.
+err_register_hotkey_fmt = Nie udało się zarejestrować skrótu {hotkey}.\nMoże być używany przez inną aplikację.\n\nZmień skrót w ustawieniach lub w config.toml.
+err_spawn_overlay_fmt = Nie udało się uruchomić nakładki: {err}
+err_reregister_hotkey_fmt = Nie udało się zarejestrować nowego skrótu {hotkey}.
+
+# ─── Tray (tray.rs) ───
+tray_capture = Zrób zrzut ekranu
+tray_settings = Ustawienia...
+tray_exit = Zakończ
+
+# ─── Dialogs (win_util/dialogs.rs) ───
+dlg_save_title = Zapisz zrzut ekranu jako...
+dlg_folder_title = Wybierz folder zapisu zrzutów
+dlg_all_files = Wszystkie pliki
+
+# ─── Overlay (overlay/) ───
+ov_copied = Skopiowano do schowka!
+ov_copy_failed = Nie udało się skopiować do schowka.
+ov_saved_prefix = Zapisano
+ov_save_failed_prefix = Błąd zapisu
+ov_occluded_rendered = Okno jest zasłonięte — wyświetlono bezpośredni render.
+ov_render_failed = Nie udało się wyrenderować okna.
+ov_hint = Przeciągnij, aby zaznaczyć  ·  podwójne kliknięcie — okno  ·  Esc — wyjdź
+ov_tip_copy = Kopiuj (Ctrl+C)
+ov_tip_save = Zapisz (Ctrl+S)
+ov_tip_rerender = Odśwież render okna
+ov_tip_close = Zamknij (Esc)
+ov_render_unavailable = render niedostępny
+ov_tool_arrow = Strzałka
+ov_tool_rect = Prostokąt
+ov_tool_pen = Ołówek
+ov_tool_highlighter = Zakreślacz
+ov_tool_text = Tekst
+ov_tool_pixelate = Pikselizacja
+ov_tip_color = Kolor
+ov_tip_size = Rozmiar (lub kółko myszy)
+ov_tip_undo = Cofnij (Ctrl+Z)
+ov_text_hint = Wpisz tekst…
+
+# ─── Settings window & sidebar ───
+set_window_title = Ustawienia Peek
+set_nav_general = Ogólne
+set_nav_capture = Przechwytywanie
+set_nav_hotkeys = Skróty
+set_nav_saving = Zapisywanie
+set_nav_about = O programie
+set_version_prefix = Wersja
+set_reset = Resetuj
+set_saved = ✓ Zapisano
+set_apply = Zastosuj
+set_cancel = Anuluj
+
+# ─── General tab ───
+set_general_sub = Zachowanie i wygląd aplikacji
+set_autostart = Uruchamiaj z Windows
+set_autostart_sub = Automatyczne uruchamianie w tle po zalogowaniu
+set_language = Język
+set_language_sub = Język interfejsu
+set_lang_auto = Auto
+set_theme = Motyw
+set_theme_sub = Wygląd okna ustawień
+set_theme_dark = Ciemny
+set_theme_light = Jasny
+set_theme_system = Systemowy
+set_quick_capture = Szybki zrzut
+set_quick_capture_sub = Otwórz nakładkę zaznaczania teraz
+set_take_shot = Zrób zrzut
+
+# ─── Capture tab ───
+set_capture_sub = Opcje zaznaczania i przechwytywania okien
+set_cursor = Przechwytuj kursor myszy
+set_cursor_sub = Dołącz wskaźnik myszy do zrzutów ekranu
+set_autocopy = Kopiuj po podwójnym kliknięciu
+set_autocopy_sub = Automatycznie kopiuj okno do schowka po podwójnym kliknięciu
+
+# ─── Hotkeys tab ───
+set_hotkeys_sub = Klawisz lub kombinacja uruchamiająca nakładkę
+set_hotkey_mode = Tryb uruchamiania
+set_hotkey_mode_sub = Pojedynczy klawisz bez modyfikatorów lub kombinacja
+set_hotkey_single = 1 klawisz
+set_hotkey_combo = Kombinacja
+set_single_key = Klawisz uruchamiający
+set_single_key_sub = Kliknij pole i naciśnij dowolny klawisz
+set_press_any_key = Naciśnij dowolny klawisz… (Esc — anuluj)
+set_click_to_bind = Kliknij, aby zmienić
+set_modifiers = Modyfikatory
+set_modifiers_sub = Wybierz jeden lub więcej klawiszy modyfikujących
+set_main_key = Klawisz główny
+set_main_key_sub = Działa natychmiast po kliknięciu Zastosuj
+set_current_combo = Bieżąca kombinacja
+
+# ─── Saving tab ───
+set_saving_sub = Miejsce zapisu i format obrazu
+set_save_folder = Folder zapisu
+set_save_folder_sub = Jeśli puste, otworzy się okno „Zapisz jako...”
+set_save_folder_hint = Pytaj za każdym razem („Zapisz jako...”)
+set_browse = Przeglądaj…
+set_format = Format obrazu
+set_format_sub = PNG — bezstratny, JPG — mniejszy plik
+set_jpeg_quality = Jakość JPEG
+set_jpeg_quality_sub = Wyższa wartość oznacza lepszą jakość i większy plik
+set_filename_prefix = Prefiks nazwy pliku
+set_filename_prefix_sub = Przykład: peek_2026-11-25_17-55-00
+set_filename_prefix_num_sub = Przykład: peek_1, peek_2 (lub Screenshot_1)
+set_filename_mode = Format nazwy pliku
+set_filename_mode_sub = Dodawaj datę i czas lub kolejny numer
+set_filename_mode_date = Data i czas
+set_filename_mode_num = Numer
+
+# ─── About tab ───
+set_about_sub = Informacje o programie i szybka ściąga
+set_about_desc = Szybkie i lekkie narzędzie do zrzutów ekranu dla Windows z bezpośrednim przechwytywaniem zasłoniętych okien i adnotacjami.
+set_about_author = Autor
+set_about_repo = Repozytorium GitHub
+set_about_config = Plik ustawień
+set_about_open_folder = Otwórz folder
+set_about_tips_title = Skróty i wskazówki
+set_about_tip_dblclick_k = Podwójne kliknięcie
+set_about_tip_dblclick_v = Dopasuj do okna (działa nawet dla zasłoniętych)
+set_about_tip_wheel_k = Kółko myszy
+set_about_tip_wheel_v = Zmień rozmiar narzędzia adnotacji
+set_about_tip_rmb_k = Prawy przycisk
+set_about_tip_rmb_v = Odznacz aktywne narzędzie rysowania
+set_about_tip_cs_k = Ctrl+C / Ctrl+S
+set_about_tip_cs_v = Kopiuj do schowka / Zapisz do pliku
+set_about_tip_az_k = Ctrl+A / Ctrl+Z
+set_about_tip_az_v = Zaznacz wszystko / Cofnij ostatnią adnotację
+set_about_tip_esc_k = Shift+Enter / Esc
+set_about_tip_esc_v = Nowa linia w tekście / Anuluj lub zamknij

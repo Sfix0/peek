@@ -2,7 +2,6 @@ use image::RgbaImage;
 use std::mem::size_of;
 use windows::core::BOOL;
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -145,16 +144,7 @@ unsafe fn draw_cursor(hdc_mem: HDC, virtual_x: i32, virtual_y: i32) {
 /// caller can composite it back into the desktop screenshot.
 pub fn capture_window_direct(hwnd: HWND) -> Option<(RgbaImage, [i32; 4])> {
     unsafe {
-        let mut visual_rect = RECT::default();
-        let res = DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_EXTENDED_FRAME_BOUNDS,
-            &mut visual_rect as *mut _ as _,
-            size_of::<RECT>() as u32,
-        );
-        if res.is_err() {
-            let _ = GetWindowRect(hwnd, &mut visual_rect);
-        }
+        let visual_rect = super::window::get_window_visual_rect(hwnd);
 
         let mut win_rect = RECT::default();
         let _ = GetWindowRect(hwnd, &mut win_rect);

@@ -1,0 +1,143 @@
+# ─── Peek — English locale ───────────────────────────────────────────────────
+# Format:  key = value
+#   • lines starting with '#' and blank lines are ignored;
+#   • everything after the FIRST '=' is the value (leading/trailing spaces trimmed);
+#   • escapes: \n newline, \t tab, \\ backslash;
+#   • keys match the fields of `Strings` in src/i18n/mod.rs;
+#   • a missing key falls back to English, then to the key name itself.
+# Edit this file next to the executable (Assets/Locales/en.lang) and restart
+# Peek — no rebuild required. Drop another <code>.lang here to add a language.
+# ─────────────────────────────────────────────────────────────────────────────
+
+lang_name = English
+
+# ─── Errors (main.rs) ───
+err_capture_screen = Failed to capture the screen.
+err_register_hotkey_fmt = Failed to register hotkey {hotkey}.\nIt may be used by another application.\n\nChange the hotkey in settings or config.toml.
+err_spawn_overlay_fmt = Failed to launch overlay: {err}
+err_reregister_hotkey_fmt = Failed to register new hotkey {hotkey}.
+
+# ─── Tray (tray.rs) ───
+tray_capture = Take Screenshot
+tray_settings = Settings...
+tray_exit = Exit
+
+# ─── Dialogs (win_util/dialogs.rs) ───
+dlg_save_title = Save Screenshot As...
+dlg_folder_title = Select screenshot save folder
+dlg_all_files = All files
+
+# ─── Overlay (overlay/) ───
+ov_copied = Copied to clipboard!
+ov_copy_failed = Failed to copy to clipboard.
+ov_saved_prefix = Saved
+ov_save_failed_prefix = Save failed
+ov_occluded_rendered = Window is occluded — showing direct render.
+ov_render_failed = Failed to render the window.
+ov_hint = Drag to select area  ·  double-click — window  ·  Esc — exit
+ov_tip_copy = Copy (Ctrl+C)
+ov_tip_save = Save (Ctrl+S)
+ov_tip_rerender = Refresh window render
+ov_tip_close = Close (Esc)
+ov_render_unavailable = render unavailable
+ov_tool_arrow = Arrow
+ov_tool_rect = Rectangle
+ov_tool_pen = Pen
+ov_tool_highlighter = Highlighter
+ov_tool_text = Text
+ov_tool_pixelate = Pixelate
+ov_tip_color = Color
+ov_tip_size = Size (or scroll wheel)
+ov_tip_undo = Undo (Ctrl+Z)
+ov_text_hint = Type text…
+
+# ─── Settings window & sidebar ───
+set_window_title = Peek Settings
+set_nav_general = General
+set_nav_capture = Capture
+set_nav_hotkeys = Hotkeys
+set_nav_saving = Saving
+set_nav_about = About
+set_version_prefix = Version
+set_reset = Reset
+set_saved = ✓ Saved
+set_apply = Apply
+set_cancel = Cancel
+
+# ─── General tab ───
+set_general_sub = Application behavior and appearance
+set_autostart = Launch with Windows
+set_autostart_sub = Start automatically in the background on sign-in
+set_language = Language
+set_language_sub = Interface language
+set_lang_auto = Auto
+set_theme = Theme
+set_theme_sub = Settings window appearance
+set_theme_dark = Dark
+set_theme_light = Light
+set_theme_system = System
+set_quick_capture = Quick Capture
+set_quick_capture_sub = Open the selection overlay right now
+set_take_shot = Take Screenshot
+
+# ─── Capture tab ───
+set_capture_sub = Selection and window capture options
+set_cursor = Capture mouse cursor
+set_cursor_sub = Include the mouse pointer in screenshots
+set_autocopy = Copy on double-click
+set_autocopy_sub = Automatically copy a window to clipboard on double-click
+
+# ─── Hotkeys tab ───
+set_hotkeys_sub = Key or shortcut combination to trigger the overlay
+set_hotkey_mode = Trigger mode
+set_hotkey_mode_sub = Single key without modifiers or key combination
+set_hotkey_single = Single
+set_hotkey_combo = Combo
+set_single_key = Trigger key
+set_single_key_sub = Click the field and press any key you want
+set_press_any_key = Press any key… (Esc to cancel)
+set_click_to_bind = Click to change
+set_modifiers = Modifiers
+set_modifiers_sub = Select one or more modifier keys
+set_main_key = Main key
+set_main_key_sub = Applies immediately after clicking Apply
+set_current_combo = Current shortcut
+
+# ─── Saving tab ───
+set_saving_sub = Save destination and image format
+set_save_folder = Save folder
+set_save_folder_sub = If empty, the "Save As..." dialog will open
+set_save_folder_hint = Ask every time ("Save As...")
+set_browse = Browse…
+set_format = Image format
+set_format_sub = PNG — lossless, JPG — smaller file size
+set_jpeg_quality = JPEG quality
+set_jpeg_quality_sub = Higher value means better quality and larger file
+set_filename_prefix = Filename prefix
+set_filename_prefix_sub = Example: peek_2026-11-25_17-55-00
+set_filename_prefix_num_sub = Example: peek_1, peek_2 (or Screenshot_1)
+set_filename_mode = Filename format
+set_filename_mode_sub = Append date & time or sequential number
+set_filename_mode_date = Date & time
+set_filename_mode_num = Number
+
+# ─── About tab ───
+set_about_sub = Application info and quick shortcuts
+set_about_desc = Fast, lightweight Windows screenshot tool with direct occluded window capture and annotations.
+set_about_repo = GitHub repository
+set_about_author = Author
+set_about_config = Settings file
+set_about_open_folder = Open folder
+set_about_tips_title = Shortcuts & Tips
+set_about_tip_dblclick_k = Double-click
+set_about_tip_dblclick_v = Snap to window (works even if occluded)
+set_about_tip_wheel_k = Mouse wheel
+set_about_tip_wheel_v = Adjust annotation tool size
+set_about_tip_rmb_k = Right-click
+set_about_tip_rmb_v = Deselect active drawing tool
+set_about_tip_cs_k = Ctrl+C / Ctrl+S
+set_about_tip_cs_v = Copy to clipboard / Save to file
+set_about_tip_az_k = Ctrl+A / Ctrl+Z
+set_about_tip_az_v = Select all / Undo last annotation
+set_about_tip_esc_k = Shift+Enter / Esc
+set_about_tip_esc_v = New line in text / Cancel or close

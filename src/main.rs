@@ -86,6 +86,10 @@ fn run_overlay_mode() {
             .with_active(true)
             .with_taskbar(false)
             .with_title("Peek Overlay"),
+        glow_options: eframe::egui_glow::GlowConfiguration {
+            vsync: false,
+            ..Default::default()
+        },
         ..Default::default()
     };
 
@@ -94,7 +98,10 @@ fn run_overlay_mode() {
     let _ = eframe::run_native(
         "Peek Overlay",
         native_options,
-        Box::new(|_cc| Ok(Box::new(app))),
+        Box::new(|cc| {
+            egui_material_icons::initialize(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
     );
 }
 

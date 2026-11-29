@@ -1,8 +1,10 @@
+mod annotations;
 mod selection;
 mod toolbar;
 
 use crate::config::Config;
 use crate::win_util::{capture_window_direct, WindowInfo};
+use annotations::{Annotation, AnnotationTool, HighlighterCache, PALETTE_COLORS};
 use arboard::{Clipboard, ImageData};
 use eframe::egui::{self, Color32, CursorIcon, Key, Pos2, Rect, Stroke, Vec2};
 use image::RgbaImage;
@@ -70,8 +72,24 @@ pub struct ScreenshotOverlay {
     pub initialized: bool,
     pub overlay_hwnd: Option<HWND>,
     pub esc_was_down: bool,
+    pub ctrl_c_was_down: bool,
+    pub ctrl_s_was_down: bool,
+    pub ctrl_a_was_down: bool,
+    pub ctrl_z_was_down: bool,
     pub toolbar_rect: Option<Rect>,
-    pub toolbar_anchor: Option<Pos2>,
+    pub tools_toolbar_rect: Option<Rect>,
+    pub color_popup_rect: Option<Rect>,
+
+    // Annotations
+    pub annotations: Vec<Annotation>,
+    pub active_tool: Option<AnnotationTool>,
+    pub stroke_color: Color32,
+    pub tool_size: f32,
+    pub in_progress_annotation: Option<Annotation>,
+    pub pending_text: Option<(Pos2, String)>,
+    pub pending_text_just_opened: bool,
+    pub color_picker_open: bool,
+    pub hl_cache: HighlighterCache,
 }
 
 impl ScreenshotOverlay {
@@ -106,8 +124,37 @@ impl ScreenshotOverlay {
             initialized: false,
             overlay_hwnd: None,
             esc_was_down: crate::win_util::is_escape_key_down(),
+            ctrl_c_was_down: crate::win_util::is_ctrl_key_down(b'C'),
+            ctrl_s_was_down: crate::win_util::is_ctrl_key_down(b'S'),
+            ctrl_a_was_down: crate::win_util::is_ctrl_key_down(b'A'),
+            ctrl_z_was_down: crate::win_util::is_ctrl_key_down(b'Z'),
             toolbar_rect: None,
-            toolbar_anchor: None,
+            tools_toolbar_rect: None,
+            color_popup_rect: None,
+            annotations: Vec::new(),
+            active_tool: None,
+            stroke_color: PALETTE_COLORS[0],
+            tool_size: 4.0,
+            in_progress_annotation: None,
+            pending_text: None,
+            pending_text_just_opened: false,
+            color_picker_open: false,
+            hl_cache: HighlighterCache::default(),
+        }
+    }
+
+    pub(super) fn commit_pending_text(&mut self) {
+        if let Some((pos, text)) = self.pending_text.take() {
+            self.pending_text_just_opened = false;
+            let trimmed = text.trim_end();
+            if !trimmed.is_empty() {
+                self.annotations.push(Annotation::Text {
+                    pos,
+                    text: trimmed.to_string(),
+                    color: self.stroke_color,
+                    font_size: annotations::text_font_size(self.tool_size),
+                });
+            }
         }
     }
 
@@ -138,7 +185,7 @@ impl ScreenshotOverlay {
 
     fn save_selection_to_file(&mut self, ctx: &egui::Context) {
         if let Some(rect) = self.selection {
-            if let Some(cropped) = self.crop_selection_image(rect) {
+            if let Some(mut cropped) = self.crop_selection_image(rect) {
                 let ext = if self.config.image_format.eq_ignore_ascii_case("jpg")
                     || self.config.image_format.eq_ignore_ascii_case("jpeg")
                 {
@@ -147,17 +194,47 @@ impl ScreenshotOverlay {
                     "png"
                 };
 
-                let default_filename = crate::win_util::format_timestamp_filename(
-                    &self.config.filename_prefix,
-                    ext,
-                );
+                if ext == "png" {
+                    if let Some(win) = &self.snapped_window {
+                        let p0 = self.virt_to_egui(win.rect[0], win.rect[1]);
+                        let p1 = self.virt_to_egui(win.rect[2], win.rect[3]);
+                        if (rect.min.x - p0.x).abs() <= 1.0
+                            && (rect.min.y - p0.y).abs() <= 1.0
+                            && (rect.max.x - p1.x).abs() <= 1.0
+                            && (rect.max.y - p1.y).abs() <= 1.0
+                        {
+                            let radius = crate::win_util::get_window_corner_radius(win.hwnd);
+                            selection::mask_rounded_corners(&mut cropped, radius);
+                        }
+                    }
+                }
 
-                let t = crate::i18n::tr_setting(&self.config.language);
                 let used_dialog = self.config.save_directory.trim().is_empty();
-                let target_path = if !used_dialog {
+                let save_dir = if !used_dialog {
                     let dir = PathBuf::from(self.config.save_directory.trim());
                     let _ = std::fs::create_dir_all(&dir);
-                    Some(dir.join(&default_filename))
+                    dir
+                } else {
+                    self.config.get_save_dir()
+                };
+
+                let default_filename = if self.config.filename_format.eq_ignore_ascii_case("counter")
+                {
+                    crate::win_util::format_numbered_filename(
+                        &save_dir,
+                        &self.config.filename_prefix,
+                        ext,
+                    )
+                } else {
+                    crate::win_util::format_timestamp_filename(
+                        &self.config.filename_prefix,
+                        ext,
+                    )
+                };
+
+                let t = crate::i18n::tr_setting(&self.config.language);
+                let target_path = if !used_dialog {
+                    Some(save_dir.join(&default_filename))
                 } else {
                     // Hide the topmost overlay so the Windows "Save As..." dialog
                     // is visible and interactive in the foreground.
@@ -300,25 +377,57 @@ impl eframe::App for ScreenshotOverlay {
         self.esc_was_down = esc_down;
 
         if esc_just_pressed || ctx.input(|i| i.key_pressed(Key::Escape)) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            std::process::exit(0);
+            if self.pending_text.is_some() {
+                self.pending_text = None;
+                self.pending_text_just_opened = false;
+            } else if self.color_picker_open {
+                self.color_picker_open = false;
+            } else {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                std::process::exit(0);
+            }
         }
-        if ctx.input(|i| i.modifiers.command && i.key_pressed(Key::C)) {
-            self.copy_selection_to_clipboard(&ctx);
-        }
-        if ctx.input(|i| i.modifiers.command && i.key_pressed(Key::S)) {
-            self.save_selection_to_file(&ctx);
-        }
-        if ctx.input(|i| i.modifiers.command && i.key_pressed(Key::A)) {
-            self.selection = Some(Rect::from_min_max(
-                Pos2::ZERO,
-                Pos2::new(self.virtual_w as f32, self.virtual_h as f32),
-            ));
-            self.is_dragging_new = false;
-            self.active_handle = None;
-            self.snapped_window = None;
-            self.window_render = None;
-            self.toolbar_anchor = ctx.input(|i| i.pointer.hover_pos());
+
+        let ctrl_c_down = crate::win_util::is_ctrl_key_down(b'C');
+        let ctrl_c_just = ctrl_c_down && !self.ctrl_c_was_down;
+        self.ctrl_c_was_down = ctrl_c_down;
+
+        let ctrl_s_down = crate::win_util::is_ctrl_key_down(b'S');
+        let ctrl_s_just = ctrl_s_down && !self.ctrl_s_was_down;
+        self.ctrl_s_was_down = ctrl_s_down;
+
+        let ctrl_a_down = crate::win_util::is_ctrl_key_down(b'A');
+        let ctrl_a_just = ctrl_a_down && !self.ctrl_a_was_down;
+        self.ctrl_a_was_down = ctrl_a_down;
+
+        let ctrl_z_down = crate::win_util::is_ctrl_key_down(b'Z');
+        let ctrl_z_just = ctrl_z_down && !self.ctrl_z_was_down;
+        self.ctrl_z_was_down = ctrl_z_down;
+
+        let egui_copy = ctx.input(|i| {
+            (i.modifiers.command && i.key_pressed(Key::C))
+                || i.events.iter().any(|e| matches!(e, egui::Event::Copy))
+        });
+        if self.pending_text.is_none() {
+            if ctrl_c_just || egui_copy {
+                self.copy_selection_to_clipboard(&ctx);
+            }
+            if ctrl_s_just || ctx.input(|i| i.modifiers.command && i.key_pressed(Key::S)) {
+                self.save_selection_to_file(&ctx);
+            }
+            if ctrl_a_just || ctx.input(|i| i.modifiers.command && i.key_pressed(Key::A)) {
+                self.selection = Some(Rect::from_min_max(
+                    Pos2::ZERO,
+                    Pos2::new(self.virtual_w as f32, self.virtual_h as f32),
+                ));
+                self.is_dragging_new = false;
+                self.active_handle = None;
+                self.snapped_window = None;
+                self.window_render = None;
+            }
+            if ctrl_z_just || ctx.input(|i| i.modifiers.command && i.key_pressed(Key::Z)) {
+                self.annotations.pop();
+            }
         }
 
         let painter = ctx.layer_painter(egui::LayerId::background());
@@ -371,6 +480,19 @@ impl eframe::App for ScreenshotOverlay {
                     }
                 }
             }
+
+            annotations::draw_annotations_egui(
+                &ctx,
+                &painter,
+                sel,
+                &self.annotations,
+                self.in_progress_annotation.as_ref(),
+                &mut self.hl_cache,
+                &self.desktop_img,
+                self.window_render.as_ref(),
+                self.virtual_x,
+                self.virtual_y,
+            );
         } else {
             painter.rect_filled(screen_rect, 0.0, mask_color);
         }
@@ -379,10 +501,24 @@ impl eframe::App for ScreenshotOverlay {
         let mouse_down = ctx.input(|i| i.pointer.primary_down());
         let mouse_pressed = ctx.input(|i| i.pointer.primary_pressed());
         let mouse_released = ctx.input(|i| i.pointer.primary_released());
+        let right_clicked = ctx.input(|i| i.pointer.secondary_clicked());
+        let scroll_y = ctx.input(|i| i.smooth_scroll_delta.y);
+
+        if scroll_y.abs() > 0.0 && self.selection.is_some() && self.active_tool.is_some() {
+            self.tool_size = (self.tool_size + scroll_y.signum() * 0.5).clamp(1.5, 10.0);
+        }
+
+        if right_clicked && self.active_tool.is_some() {
+            self.commit_pending_text();
+            self.active_tool = None;
+            self.in_progress_annotation = None;
+            self.color_picker_open = false;
+        }
 
         let pointer_in_toolbar = pointer_pos.is_some_and(|p| {
-            self.toolbar_rect
-                .is_some_and(|tb| tb.expand(6.0).contains(p))
+            self.toolbar_rect.is_some_and(|tb| tb.expand(6.0).contains(p))
+                || self.tools_toolbar_rect.is_some_and(|tb| tb.expand(6.0).contains(p))
+                || self.color_popup_rect.is_some_and(|tb| tb.expand(6.0).contains(p))
         }) || ctx.egui_wants_pointer_input()
             || ctx.is_pointer_over_egui();
 
@@ -392,7 +528,13 @@ impl eframe::App for ScreenshotOverlay {
         } else if let Some(sel) = self.selection {
             if let Some(pos) = pointer_pos {
                 if !pointer_in_toolbar {
-                    if let Some(handle) =
+                    if let Some(tool) = self.active_tool {
+                        let icon = match tool {
+                            AnnotationTool::Text => CursorIcon::Text,
+                            _ => CursorIcon::Crosshair,
+                        };
+                        ctx.set_cursor_icon(icon);
+                    } else if let Some(handle) =
                         self.active_handle.or_else(|| self.get_handle_at(pos, sel))
                     {
                         match handle {
@@ -418,7 +560,57 @@ impl eframe::App for ScreenshotOverlay {
         }
 
         if mouse_pressed && !pointer_in_toolbar {
-            if let Some(pos) = pointer_pos {
+            self.color_picker_open = false;
+            if let (Some(tool), Some(sel), Some(pos)) =
+                (self.active_tool, self.selection, pointer_pos)
+            {
+                self.commit_pending_text();
+                if sel.contains(pos) {
+                    match tool {
+                        AnnotationTool::Text => {
+                            self.pending_text = Some((pos, String::new()));
+                            self.pending_text_just_opened = true;
+                        }
+                        AnnotationTool::Pen => {
+                            self.in_progress_annotation = Some(Annotation::Stroke {
+                                points: vec![pos],
+                                color: self.stroke_color,
+                                width: self.tool_size,
+                            });
+                        }
+                        AnnotationTool::Highlighter => {
+                            self.in_progress_annotation = Some(Annotation::Stroke {
+                                points: vec![pos],
+                                color: annotations::highlighter_color(self.stroke_color),
+                                width: annotations::highlighter_width(self.tool_size),
+                            });
+                        }
+                        AnnotationTool::Arrow => {
+                            self.in_progress_annotation = Some(Annotation::Arrow {
+                                start: pos,
+                                end: pos,
+                                color: self.stroke_color,
+                                size: self.tool_size,
+                            });
+                        }
+                        AnnotationTool::Rect => {
+                            self.in_progress_annotation = Some(Annotation::Rect {
+                                min: pos,
+                                max: pos,
+                                color: self.stroke_color,
+                                size: self.tool_size,
+                            });
+                        }
+                        AnnotationTool::Pixelate => {
+                            self.drag_start = Some(pos);
+                            self.in_progress_annotation = Some(Annotation::Pixelate {
+                                rect: Rect::from_two_pos(pos, pos),
+                                block_size: annotations::pixelate_block_size(self.tool_size),
+                            });
+                        }
+                    }
+                }
+            } else if let Some(pos) = pointer_pos {
                 let now = Instant::now();
                 let is_double_click = if let (Some(last_t), Some(last_p)) =
                     (self.last_click_time, self.last_click_pos)
@@ -448,7 +640,6 @@ impl eframe::App for ScreenshotOverlay {
                         self.is_dragging_new = false;
                         self.active_handle = None;
                         self.window_render = None;
-                        self.toolbar_anchor = Some(pos);
 
                         if win.is_occluded {
                             self.render_snapped_window(&ctx);
@@ -468,17 +659,21 @@ impl eframe::App for ScreenshotOverlay {
                         self.drag_start = Some(pos);
                         self.selection = None;
                         self.toolbar_rect = None;
-                        self.toolbar_anchor = None;
+                        self.tools_toolbar_rect = None;
+                        self.color_popup_rect = None;
                         self.snapped_window = None;
                         self.window_render = None;
+                        self.annotations.clear();
                     }
                 } else {
                     self.is_dragging_new = true;
                     self.drag_start = Some(pos);
                     self.toolbar_rect = None;
-                    self.toolbar_anchor = None;
+                    self.tools_toolbar_rect = None;
+                    self.color_popup_rect = None;
                     self.snapped_window = None;
                     self.window_render = None;
+                    self.annotations.clear();
                 }
             }
         }
@@ -544,10 +739,50 @@ impl eframe::App for ScreenshotOverlay {
             }
         }
 
+        if mouse_down {
+            if let (Some(ann), Some(sel), Some(curr)) = (
+                self.in_progress_annotation.as_mut(),
+                self.selection,
+                pointer_pos,
+            ) {
+                let clamped = Pos2::new(
+                    curr.x.clamp(sel.min.x, sel.max.x),
+                    curr.y.clamp(sel.min.y, sel.max.y),
+                );
+                match ann {
+                    Annotation::Arrow { end, .. } => *end = clamped,
+                    Annotation::Rect { max, .. } => *max = clamped,
+                    Annotation::Stroke { points, .. } => {
+                        if points.last().is_none_or(|p| (*p - clamped).length() >= 2.0) {
+                            points.push(clamped);
+                        }
+                    }
+                    Annotation::Pixelate { rect, .. } => {
+                        let start = rect.min;
+                        // Store original drag start in a normalized rect? Keep min/max via drag_start:
+                        let origin = self.drag_start.unwrap_or(start);
+                        *rect = Rect::from_two_pos(origin, clamped);
+                    }
+                    Annotation::Text { .. } => {}
+                }
+            }
+        }
+
         if mouse_released {
-            if self.selection.is_some() && (self.is_dragging_new || self.active_handle.is_some()) {
-                if let Some(pos) = pointer_pos {
-                    self.toolbar_anchor = Some(pos);
+            if let Some(ann) = self.in_progress_annotation.take() {
+                let keep = match &ann {
+                    Annotation::Arrow { start, end, .. } => (*end - *start).length() >= 3.0,
+                    Annotation::Rect { min, max, .. } => {
+                        (max.x - min.x).abs() >= 3.0 && (max.y - min.y).abs() >= 3.0
+                    }
+                    Annotation::Pixelate { rect, .. } => {
+                        rect.width() >= 4.0 && rect.height() >= 4.0
+                    }
+                    Annotation::Stroke { points, .. } => !points.is_empty(),
+                    Annotation::Text { .. } => false,
+                };
+                if keep {
+                    self.annotations.push(ann);
                 }
             }
             self.is_dragging_new = false;
@@ -559,7 +794,7 @@ impl eframe::App for ScreenshotOverlay {
             painter.rect_stroke(
                 sel,
                 0.0,
-                Stroke::new(2.0, Color32::from_rgb(0, 180, 255)),
+                Stroke::new(2.0, Color32::from_rgb(249, 115, 22)),
                 egui::StrokeKind::Outside,
             );
 
@@ -577,7 +812,7 @@ impl eframe::App for ScreenshotOverlay {
 
             for h_pos in &handles {
                 let h_rect = Rect::from_center_size(*h_pos, Vec2::splat(handle_size));
-                painter.rect_filled(h_rect, 2.0, Color32::from_rgb(0, 180, 255));
+                painter.rect_filled(h_rect, 2.0, Color32::from_rgb(249, 115, 22));
                 painter.rect_stroke(
                     h_rect,
                     2.0,
@@ -592,18 +827,70 @@ impl eframe::App for ScreenshotOverlay {
                 egui::Align2::LEFT_TOP,
                 size_text,
                 egui::FontId::proportional(13.0),
-                Color32::from_rgb(0, 210, 255),
+                Color32::from_rgb(251, 146, 60),
             );
 
             if !self.is_dragging_new && self.active_handle.is_none() {
                 self.render_action_toolbar(&ctx, sel, screen_rect);
             } else {
                 self.toolbar_rect = None;
+                self.tools_toolbar_rect = None;
+                self.color_popup_rect = None;
             }
         }
 
+        if let Some((pos, mut text)) = self.pending_text.take() {
+            let font_size = annotations::text_font_size(self.tool_size);
+            let t = crate::i18n::tr_setting(&self.config.language);
+            let mut should_commit = false;
+            let mut should_cancel = false;
+
+            egui::Area::new(egui::Id::new("pending_text_input"))
+                .fixed_pos(pos)
+                .order(egui::Order::Foreground)
+                .show(&ctx, |ui| {
+                    let resp = ui.add(
+                        egui::TextEdit::multiline(&mut text)
+                            .hint_text(t.ov_text_hint)
+                            .font(egui::FontId::proportional(font_size))
+                            .text_color(self.stroke_color)
+                            .desired_rows(1)
+                            .desired_width(240.0),
+                    );
+                    if self.pending_text_just_opened {
+                        resp.request_focus();
+                        self.pending_text_just_opened = false;
+                    }
+                    if ui.input(|i| i.key_pressed(Key::Enter) && !i.modifiers.shift) {
+                        should_commit = true;
+                    } else if ui.input(|i| i.key_pressed(Key::Escape)) {
+                        should_cancel = true;
+                    }
+                });
+
+            if should_cancel {
+                // Dropped
+            } else if should_commit {
+                let trimmed = text.trim_end();
+                if !trimmed.is_empty() {
+                    self.annotations.push(Annotation::Text {
+                        pos,
+                        text: trimmed.to_string(),
+                        color: self.stroke_color,
+                        font_size,
+                    });
+                }
+            } else {
+                self.pending_text = Some((pos, text));
+            }
+        }
+
+        let mut next_repaint: Option<Duration> = None;
+
         if let Some((msg, time)) = &self.status_message {
-            if time.elapsed() < Duration::from_secs(3) {
+            let elapsed = time.elapsed();
+            let timeout = Duration::from_secs(3);
+            if elapsed < timeout {
                 let center_top = Pos2::new(screen_rect.center().x, 40.0);
                 painter.text(
                     center_top,
@@ -612,9 +899,21 @@ impl eframe::App for ScreenshotOverlay {
                     egui::FontId::proportional(18.0),
                     Color32::from_rgb(255, 230, 80),
                 );
+                next_repaint = Some(timeout.saturating_sub(elapsed) + Duration::from_millis(16));
+            } else {
+                self.status_message = None;
             }
         }
 
-        ctx.request_repaint();
+        // Only poll for the GetAsyncKeyState Esc fallback if the overlay lacks
+        // OS foreground focus; when focused, key events wake the loop directly.
+        if !ctx.input(|i| i.focused) {
+            let poll = Duration::from_millis(100);
+            next_repaint = Some(next_repaint.map_or(poll, |d| d.min(poll)));
+        }
+
+        if let Some(delay) = next_repaint {
+            ctx.request_repaint_after(delay);
+        }
     }
 }

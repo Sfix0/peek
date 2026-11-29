@@ -3,12 +3,80 @@ use windows::core::{BOOL, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, SetFocus, VK_ESCAPE};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, SetFocus, VK_CONTROL, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[link(name = "user32")]
 unsafe extern "system" {
     fn SetProcessDpiAwarenessContext(value: isize) -> BOOL;
+    fn GetDpiForWindow(hwnd: HWND) -> u32;
+    fn GetDpiForSystem() -> u32;
+}
+
+/// DWMWA_WINDOW_CORNER_PREFERENCE (Windows 11, attribute ID 33).
+const DWMWA_WINDOW_CORNER_PREFERENCE_ATTR: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBUTE(33);
+
+/// Return the visual bounds of a window with a 1–2 px inset on non-maximized
+/// windows to exclude DWM's outer border/bleed-through pixels.
+pub fn get_window_visual_rect(hwnd: HWND) -> RECT {
+    unsafe {
+        let mut rect = RECT::default();
+        let res = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut rect as *mut _ as _,
+            size_of::<RECT>() as u32,
+        );
+        if res.is_err() {
+            let _ = GetWindowRect(hwnd, &mut rect);
+        }
+
+        let w = rect.right - rect.left;
+        let h = rect.bottom - rect.top;
+        if w > 10 && h > 10 && !IsZoomed(hwnd).as_bool() {
+            let dpi = GetDpiForWindow(hwnd);
+            let inset = if dpi >= 120 { 2 } else { 1 };
+            rect.left += inset;
+            rect.top += inset;
+            rect.right -= inset;
+            rect.bottom -= inset;
+        }
+        rect
+    }
+}
+
+/// Return the Windows 11 DWM corner radius in physical pixels for a window.
+pub fn get_window_corner_radius(hwnd: HWND) -> f32 {
+    unsafe {
+        if IsZoomed(hwnd).as_bool() {
+            return 0.0;
+        }
+        let dpi = GetDpiForWindow(hwnd);
+        let scale = if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 };
+
+        let mut pref: u32 = 0;
+        let hr = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE_ATTR,
+            &mut pref as *mut _ as _,
+            size_of::<u32>() as u32,
+        );
+        if hr.is_ok() {
+            match pref {
+                1 => return 0.0,            // DWMWCP_DONOTROUND
+                2 => return 8.0 * scale,    // DWMWCP_ROUND
+                3 => return 4.0 * scale,    // DWMWCP_ROUNDSMALL
+                _ => {}                     // DWMWCP_DEFAULT (0)
+            }
+        }
+
+        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        if (style & (WS_CAPTION.0 | WS_THICKFRAME.0)) != 0 {
+            8.0 * scale
+        } else {
+            0.0
+        }
+    }
 }
 
 /// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
@@ -222,18 +290,22 @@ const REG_SZ: u32 = 1;
 const RUN_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run\0";
 const RUN_VALUE: &str = "Peek\0";
 
-/// Build a readable local-time filename such as `peek_2026-11-25_17-55-03.png`.
-pub fn format_timestamp_filename(prefix: &str, ext: &str) -> String {
-    let clean_prefix: String = prefix
+fn sanitize_filename_prefix(prefix: &str) -> String {
+    let clean: String = prefix
         .trim()
         .chars()
         .filter(|c| !matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
         .collect();
-    let p = if clean_prefix.is_empty() {
-        "peek"
+    if clean.is_empty() {
+        "peek".to_string()
     } else {
-        clean_prefix.as_str()
-    };
+        clean
+    }
+}
+
+/// Build a readable local-time filename such as `peek_2026-11-25_17-55-03.png`.
+pub fn format_timestamp_filename(prefix: &str, ext: &str) -> String {
+    let p = sanitize_filename_prefix(prefix);
 
     let mut st = SYSTEMTIME {
         wYear: 0,
@@ -252,6 +324,44 @@ pub fn format_timestamp_filename(prefix: &str, ext: &str) -> String {
         "{}_{:04}-{:02}-{:02}_{:02}-{:02}-{:02}.{}",
         p, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, ext
     )
+}
+
+/// Build a sequentially numbered filename such as `peek_1.png`, `peek_2.png`,
+/// scanning `dir` for existing `<prefix>_<N>.<ext>` files (case-insensitive)
+/// and picking `max(N) + 1`.
+pub fn format_numbered_filename(dir: &std::path::Path, prefix: &str, ext: &str) -> String {
+    let p = sanitize_filename_prefix(prefix);
+    let p_lower = p.to_ascii_lowercase();
+    let ext_lower = ext.to_ascii_lowercase();
+
+    let mut max_n: u32 = 0;
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name_str) = name.to_str() else {
+                continue;
+            };
+            let lower = name_str.to_ascii_lowercase();
+            let Some(rest) = lower.strip_prefix(&p_lower) else {
+                continue;
+            };
+            let Some(rest) = rest.strip_prefix('_') else {
+                continue;
+            };
+            let Some(num_part) = rest.strip_suffix(&format!(".{ext_lower}")) else {
+                continue;
+            };
+            if let Ok(n) = num_part.parse::<u32>() {
+                max_n = max_n.max(n);
+            }
+        }
+    }
+
+    let mut next_n = max_n.saturating_add(1);
+    while dir.join(format!("{p}_{next_n}.{ext}")).exists() {
+        next_n = next_n.saturating_add(1);
+    }
+    format!("{p}_{next_n}.{ext}")
 }
 
 /// Check whether Windows is currently using dark mode for apps (`AppsUseLightTheme == 0`).
@@ -359,6 +469,37 @@ pub fn is_escape_key_down() -> bool {
     unsafe { (GetAsyncKeyState(VK_ESCAPE.0 as i32) as u16 & 0x8000) != 0 }
 }
 
+/// Snapshot current keyboard state into `was_down` (used before starting key capture).
+pub fn snapshot_key_states(was_down: &mut [bool; 256]) {
+    unsafe {
+        for vk in 0x08usize..=0xFEusize {
+            was_down[vk] = (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0;
+        }
+    }
+}
+
+/// Poll for a newly pressed non-modifier keyboard key using edge detection.
+pub fn poll_pressed_key(was_down: &mut [bool; 256]) -> Option<u32> {
+    unsafe {
+        for vk in 0x08usize..=0xFEusize {
+            // Skip modifier-only keys and IME/packet virtual keys.
+            if matches!(
+                vk as u16,
+                0x10..=0x12 | 0x5B..=0x5D | 0xA0..=0xA5 | 0xE5 | 0xE7
+            ) {
+                continue;
+            }
+            let down = (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0;
+            let just_pressed = down && !was_down[vk];
+            was_down[vk] = down;
+            if just_pressed {
+                return Some(vk as u32);
+            }
+        }
+        None
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct WindowInfo {
     pub hwnd: HWND,
@@ -451,17 +592,7 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
             return BOOL(1);
         }
 
-        let mut rect = RECT::default();
-        let res = DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_EXTENDED_FRAME_BOUNDS,
-            &mut rect as *mut _ as _,
-            size_of::<RECT>() as u32,
-        );
-
-        if res.is_err() {
-            let _ = GetWindowRect(hwnd, &mut rect);
-        }
+        let rect = get_window_visual_rect(hwnd);
 
         let width = rect.right - rect.left;
         let height = rect.bottom - rect.top;
@@ -478,5 +609,57 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
         });
 
         BOOL(1)
+    }
+}
+
+pub fn is_ctrl_key_down(ascii_upper: u8) -> bool {
+    unsafe {
+        (GetAsyncKeyState(VK_CONTROL.0 as i32) as u16 & 0x8000) != 0
+            && (GetAsyncKeyState(ascii_upper as i32) as u16 & 0x8000) != 0
+    }
+}
+
+/// Return the primary monitor's logical dimensions `(width, height)` in DIPs.
+pub fn get_primary_monitor_logical_size() -> (f32, f32) {
+    unsafe {
+        let px_w = GetSystemMetrics(SM_CXSCREEN).max(1) as f32;
+        let px_h = GetSystemMetrics(SM_CYSCREEN).max(1) as f32;
+        let dpi = GetDpiForSystem();
+        let scale = if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 };
+        (px_w / scale, px_h / scale)
+    }
+}
+
+unsafe extern "system" fn enum_thread_titlebar_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    unsafe {
+        let dark = BOOL::from(lparam.0 != 0);
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            &dark as *const _ as _,
+            size_of::<BOOL>() as u32,
+        );
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+        BOOL(1)
+    }
+}
+
+/// Update `DWMWA_USE_IMMERSIVE_DARK_MODE` on all top-level windows of the current thread.
+pub fn set_thread_windows_titlebar_dark(dark: bool) {
+    unsafe {
+        let tid = GetCurrentThreadId();
+        let _ = EnumThreadWindows(
+            tid,
+            Some(enum_thread_titlebar_proc),
+            LPARAM(if dark { 1 } else { 0 }),
+        );
     }
 }

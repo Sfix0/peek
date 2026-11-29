@@ -1,0 +1,143 @@
+# ─── Peek — Ukrainian locale ─────────────────────────────────────────────────
+# Format:  key = value
+#   • lines starting with '#' and blank lines are ignored;
+#   • everything after the FIRST '=' is the value (leading/trailing spaces trimmed);
+#   • escapes: \n newline, \t tab, \\ backslash;
+#   • keys match the fields of `Strings` in src/i18n/mod.rs;
+#   • a missing key falls back to English, then to the key name itself.
+# Edit this file next to the executable (Assets/Locales/uk.lang) and restart
+# Peek — no rebuild required. Drop another <code>.lang here to add a language.
+# ─────────────────────────────────────────────────────────────────────────────
+
+lang_name = Українська
+
+# ─── Errors (main.rs) ───
+err_capture_screen = Не вдалося захопити екран.
+err_register_hotkey_fmt = Не вдалося зареєструвати гарячу клавішу {hotkey}.\nМожливо, вона зайнята іншим додатком.\n\nВідредагуйте hotkey у налаштуваннях або config.toml.
+err_spawn_overlay_fmt = Помилка виклику оверлею: {err}
+err_reregister_hotkey_fmt = Не вдалося зареєструвати нову гарячу клавішу {hotkey}.
+
+# ─── Tray (tray.rs) ───
+tray_capture = Зняти знімок
+tray_settings = Налаштування...
+tray_exit = Вихід
+
+# ─── Dialogs (win_util/dialogs.rs) ───
+dlg_save_title = Зберегти знімок як...
+dlg_folder_title = Оберіть папку для збереження скріншотів
+dlg_all_files = Всі файли
+
+# ─── Overlay (overlay/) ───
+ov_copied = Скопійовано в буфер обміну!
+ov_copy_failed = Не вдалося скопіювати в буфер обміну.
+ov_saved_prefix = Збережено
+ov_save_failed_prefix = Помилка збереження
+ov_occluded_rendered = Вікно перекрито — показано його прямий рендер.
+ov_render_failed = Не вдалося отримати рендер вікна.
+ov_hint = Виділіть область  ·  подвійний клік — вікно  ·  Esc — вихід
+ov_tip_copy = Копіювати (Ctrl+C)
+ov_tip_save = Зберегти (Ctrl+S)
+ov_tip_rerender = Оновити рендер вікна
+ov_tip_close = Закрити (Esc)
+ov_render_unavailable = рендер недоступний
+ov_tool_arrow = Стрілка
+ov_tool_rect = Прямокутник
+ov_tool_pen = Олівець
+ov_tool_highlighter = Хайлайтер
+ov_tool_text = Текст
+ov_tool_pixelate = Розмиття
+ov_tip_color = Колір
+ov_tip_size = Розмір (або колесо миші)
+ov_tip_undo = Скасувати (Ctrl+Z)
+ov_text_hint = Введіть текст…
+
+# ─── Settings window & sidebar ───
+set_window_title = Налаштування Peek
+set_nav_general = Загальне
+set_nav_capture = Захоплення
+set_nav_hotkeys = Гарячі клавіші
+set_nav_saving = Збереження
+set_nav_about = Про програму
+set_version_prefix = Версія
+set_reset = Скинути
+set_saved = ✓ Збережено
+set_apply = Застосувати
+set_cancel = Скасувати
+
+# ─── General tab ───
+set_general_sub = Поведінка програми та вигляд
+set_autostart = Запускати разом із системою
+set_autostart_sub = Автозапуск у фоні при вході в Windows
+set_language = Мова
+set_language_sub = Мова інтерфейсу програми
+set_lang_auto = Авто
+set_theme = Тема
+set_theme_sub = Оформлення вікна налаштувань
+set_theme_dark = Темна
+set_theme_light = Світла
+set_theme_system = Система
+set_quick_capture = Швидкий запуск знімка
+set_quick_capture_sub = Відкрити оверлей виділення просто зараз
+set_take_shot = Зробити знімок
+
+# ─── Capture tab ───
+set_capture_sub = Параметри виділення області та вікон
+set_cursor = Захоплювати курсор миші
+set_cursor_sub = Показувати вказівник миші на знімку екрана
+set_autocopy = Копіювати по подвійному кліку
+set_autocopy_sub = Автоматично копіювати вікно в буфер при подвійному кліку
+
+# ─── Hotkeys tab ───
+set_hotkeys_sub = Клавіша або комбінація для виклику оверлею
+set_hotkey_mode = Режим запуску
+set_hotkey_mode_sub = Одна клавіша без модифікаторів або комбінація
+set_hotkey_single = 1 клавіша
+set_hotkey_combo = Комбо
+set_single_key = Клавіша запуску
+set_single_key_sub = Натисніть на поле і оберіть будь-яку зручну клавішу
+set_press_any_key = Натисніть клавішу… (Esc — скасувати)
+set_click_to_bind = Натисніть, щоб змінити
+set_modifiers = Модифікатори
+set_modifiers_sub = Оберіть один або кілька модифікаторів
+set_main_key = Основна клавіша
+set_main_key_sub = Застосовується одразу після натискання «Застосувати»
+set_current_combo = Поточна комбінація
+
+# ─── Saving tab ───
+set_saving_sub = Шлях збереження та формат зображень
+set_save_folder = Папка для збереження
+set_save_folder_sub = Якщо поле порожнє — відкриватиметься діалог «Зберегти як...»
+set_save_folder_hint = Запитувати щоразу («Зберегти як...»)
+set_browse = Огляд…
+set_format = Формат зображення
+set_format_sub = PNG — без втрат, JPG — менший розмір
+set_jpeg_quality = Якість JPEG
+set_jpeg_quality_sub = Вище значення — краща якість і більший файл
+set_filename_prefix = Префікс імені файлу
+set_filename_prefix_sub = Наприклад: peek_2026-11-25_17-55-00
+set_filename_prefix_num_sub = Наприклад: peek_1, peek_2 (або Screenshot_1)
+set_filename_mode = Формат імені файлу
+set_filename_mode_sub = Додавати дату й час або порядковий номер
+set_filename_mode_date = Дата й час
+set_filename_mode_num = Номер
+
+# ─── About tab ───
+set_about_sub = Інформація про застосунок та швидка шпаргалка
+set_about_desc = Швидкий, легкий скріншотер для Windows із прямим рендером перекритих вікон та анотаціями.
+set_about_repo = Репозиторій GitHub
+set_about_author = Автор
+set_about_config = Файл налаштувань
+set_about_open_folder = Відкрити папку
+set_about_tips_title = Швидкі клавіші та можливості
+set_about_tip_dblclick_k = Подвійний клік
+set_about_tip_dblclick_v = Виділити вікно (працює навіть для перекритих)
+set_about_tip_wheel_k = Колесо миші
+set_about_tip_wheel_v = Змінити розмір або товщину інструмента
+set_about_tip_rmb_k = ПКМ
+set_about_tip_rmb_v = Скинути активний інструмент малювання
+set_about_tip_cs_k = Ctrl+C / Ctrl+S
+set_about_tip_cs_v = Копіювати в буфер / Зберегти у файл
+set_about_tip_az_k = Ctrl+A / Ctrl+Z
+set_about_tip_az_v = Весь екран / Скасувати останню анотацію
+set_about_tip_esc_k = Shift+Enter / Esc
+set_about_tip_esc_v = Новий рядок у тексті / Скасувати або закрити

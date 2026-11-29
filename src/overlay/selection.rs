@@ -92,7 +92,60 @@ impl ScreenshotOverlay {
             );
         }
 
+        if !self.annotations.is_empty() {
+            super::annotations::rasterize_annotations(
+                &mut cropped,
+                &self.annotations,
+                left as i32,
+                top as i32,
+            );
+        }
+
         Some(cropped)
+    }
+}
+
+/// Mask out the four corners of a captured window image using anti-aliased
+/// rounded-rectangle alpha so PNG exports have clean transparent corners.
+pub(super) fn mask_rounded_corners(img: &mut RgbaImage, radius: f32) {
+    if radius <= 0.5 {
+        return;
+    }
+    let w = img.width();
+    let h = img.height();
+    let r = radius.min(w as f32 * 0.5).min(h as f32 * 0.5);
+    let corner_span = (r.ceil() as u32 + 1).min(w / 2).min(h / 2);
+
+    let corners = [
+        (0u32, 0u32, r, r),
+        (w - corner_span, 0u32, w as f32 - r, r),
+        (0u32, h - corner_span, r, h as f32 - r),
+        (w - corner_span, h - corner_span, w as f32 - r, h as f32 - r),
+    ];
+
+    for (x0, y0, cx, cy) in corners {
+        for dy in 0..corner_span {
+            let py = y0 + dy;
+            for dx in 0..corner_span {
+                let px = x0 + dx;
+                // Only pixels in the outer quadrant relative to (cx, cy) are rounded.
+                let ox = (px as f32 + 0.5) - cx;
+                let oy = (py as f32 + 0.5) - cy;
+                let in_outer = (x0 == 0 && ox < 0.0 || x0 > 0 && ox > 0.0)
+                    && (y0 == 0 && oy < 0.0 || y0 > 0 && oy > 0.0);
+                if !in_outer {
+                    continue;
+                }
+                let dist = (ox * ox + oy * oy).sqrt();
+                if dist > r + 0.5 {
+                    img.get_pixel_mut(px, py)[3] = 0;
+                } else if dist > r - 0.5 {
+                    let cov = (r + 0.5 - dist).clamp(0.0, 1.0);
+                    let p = img.get_pixel_mut(px, py);
+                    p[3] = (p[3] as f32 * cov).round() as u8;
+                }
+            }
+        }
     }
 }
 

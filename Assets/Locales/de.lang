@@ -1,0 +1,134 @@
+# ─── Peek — German locale ────────────────────────────────────────────────────
+
+lang_name = Deutsch
+
+# ─── Errors (main.rs) ───
+err_capture_screen = Bildschirmaufnahme fehlgeschlagen.
+err_register_hotkey_fmt = Tastenkürzel {hotkey} konnte nicht registriert werden.\nEs wird möglicherweise von einer anderen Anwendung verwendet.\n\nÄndern Sie das Kürzel in den Einstellungen oder in config.toml.
+err_spawn_overlay_fmt = Overlay konnte nicht gestartet werden: {err}
+err_reregister_hotkey_fmt = Neues Tastenkürzel {hotkey} konnte nicht registriert werden.
+
+# ─── Tray (tray.rs) ───
+tray_capture = Screenshot erstellen
+tray_settings = Einstellungen...
+tray_exit = Beenden
+
+# ─── Dialogs (win_util/dialogs.rs) ───
+dlg_save_title = Screenshot speichern unter...
+dlg_folder_title = Speicherordner für Screenshots wählen
+dlg_all_files = Alle Dateien
+
+# ─── Overlay (overlay/) ───
+ov_copied = In die Zwischenablage kopiert!
+ov_copy_failed = Kopieren in die Zwischenablage fehlgeschlagen.
+ov_saved_prefix = Gespeichert
+ov_save_failed_prefix = Speichern fehlgeschlagen
+ov_occluded_rendered = Fenster ist verdeckt — direktes Rendering wird angezeigt.
+ov_render_failed = Fenster konnte nicht gerendert werden.
+ov_hint = Bereich durch Ziehen wählen  ·  Doppelklick — Fenster  ·  Esc — Beenden
+ov_tip_copy = Kopieren (Strg+C)
+ov_tip_save = Speichern (Strg+S)
+ov_tip_rerender = Fenster-Rendering aktualisieren
+ov_tip_close = Schließen (Esc)
+ov_render_unavailable = Rendering nicht verfügbar
+ov_tool_arrow = Pfeil
+ov_tool_rect = Rechteck
+ov_tool_pen = Stift
+ov_tool_highlighter = Textmarker
+ov_tool_text = Text
+ov_tool_pixelate = Verpixeln
+ov_tip_color = Farbe
+ov_tip_size = Größe (oder Mausrad)
+ov_tip_undo = Rückgängig (Strg+Z)
+ov_text_hint = Text eingeben…
+
+# ─── Settings window & sidebar ───
+set_window_title = Peek-Einstellungen
+set_nav_general = Allgemein
+set_nav_capture = Aufnahme
+set_nav_hotkeys = Tastenkürzel
+set_nav_saving = Speichern
+set_nav_about = Über
+set_version_prefix = Version
+set_reset = Zurücksetzen
+set_saved = ✓ Gespeichert
+set_apply = Übernehmen
+set_cancel = Abbrechen
+
+# ─── General tab ───
+set_general_sub = Verhalten und Erscheinungsbild der Anwendung
+set_autostart = Mit Windows starten
+set_autostart_sub = Beim Anmelden automatisch im Hintergrund starten
+set_language = Sprache
+set_language_sub = Sprache der Benutzeroberfläche
+set_lang_auto = Auto
+set_theme = Design
+set_theme_sub = Erscheinungsbild des Einstellungsfensters
+set_theme_dark = Dunkel
+set_theme_light = Hell
+set_theme_system = System
+set_quick_capture = Schnellaufnahme
+set_quick_capture_sub = Auswahl-Overlay jetzt öffnen
+set_take_shot = Screenshot erstellen
+
+# ─── Capture tab ───
+set_capture_sub = Optionen für Auswahl und Fensteraufnahme
+set_cursor = Mauszeiger aufnehmen
+set_cursor_sub = Mauszeiger in Screenshots einbeziehen
+set_autocopy = Bei Doppelklick kopieren
+set_autocopy_sub = Fenster bei Doppelklick automatisch in die Zwischenablage kopieren
+
+# ─── Hotkeys tab ───
+set_hotkeys_sub = Taste oder Tastenkombination zum Starten des Overlays
+set_hotkey_mode = Auslösemodus
+set_hotkey_mode_sub = Einzelne Taste ohne Zusatztasten oder Tastenkombination
+set_hotkey_single = Einzelne Taste
+set_hotkey_combo = Kombination
+set_single_key = Auslösetaste
+set_single_key_sub = Feld anklicken und eine beliebige Taste drücken
+set_press_any_key = Beliebige Taste drücken… (Esc zum Abbrechen)
+set_click_to_bind = Klicken zum Ändern
+set_modifiers = Zusatztasten
+set_modifiers_sub = Eine oder mehrere Zusatztasten wählen
+set_main_key = Haupttaste
+set_main_key_sub = Wird sofort nach Klick auf „Übernehmen“ aktiv
+set_current_combo = Aktuelles Kürzel
+
+# ─── Saving tab ───
+set_saving_sub = Speicherort und Bildformat
+set_save_folder = Speicherordner
+set_save_folder_sub = Wenn leer, öffnet sich der Dialog „Speichern unter...“
+set_save_folder_hint = Jedes Mal fragen („Speichern unter...“)
+set_browse = Durchsuchen…
+set_format = Bildformat
+set_format_sub = PNG — verlustfrei, JPG — kleinere Dateigröße
+set_jpeg_quality = JPEG-Qualität
+set_jpeg_quality_sub = Höherer Wert bedeutet bessere Qualität und größere Datei
+set_filename_prefix = Dateinamen-Präfix
+set_filename_prefix_sub = Beispiel: peek_2026-11-25_17-55-00
+set_filename_prefix_num_sub = Beispiel: peek_1, peek_2 (oder Screenshot_1)
+set_filename_mode = Dateinamenformat
+set_filename_mode_sub = Datum & Uhrzeit oder fortlaufende Nummer anhängen
+set_filename_mode_date = Datum & Zeit
+set_filename_mode_num = Nummer
+
+# ─── About tab ───
+set_about_sub = Programminformationen und Kurzanleitung
+set_about_desc = Schnelles, leichtes Windows-Screenshot-Tool mit direkter Aufnahme verdeckter Fenster und Anmerkungen.
+set_about_author = Autor
+set_about_repo = GitHub-Repository
+set_about_config = Einstellungsdatei
+set_about_open_folder = Ordner öffnen
+set_about_tips_title = Tastenkürzel & Tipps
+set_about_tip_dblclick_k = Doppelklick
+set_about_tip_dblclick_v = Fenster einrasten (funktioniert auch bei verdeckten Fenstern)
+set_about_tip_wheel_k = Mausrad
+set_about_tip_wheel_v = Größe des Werkzeugs anpassen
+set_about_tip_rmb_k = Rechtsklick
+set_about_tip_rmb_v = Aktives Zeichenwerkzeug abwählen
+set_about_tip_cs_k = Strg+C / Strg+S
+set_about_tip_cs_v = In Zwischenablage kopieren / In Datei speichern
+set_about_tip_az_k = Strg+A / Strg+Z
+set_about_tip_az_v = Alles auswählen / Letzte Anmerkung rückgängig
+set_about_tip_esc_k = Umschalt+Enter / Esc
+set_about_tip_esc_v = Neue Zeile im Text / Abbrechen oder schließen

@@ -5,6 +5,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
+    /// Hotkey mode: "single" or "combo"
+    #[serde(default = "default_hotkey_mode")]
+    pub hotkey_mode: String,
     /// Modifiers: "ctrl", "alt", "shift", "win"
     pub hotkey_modifiers: Vec<String>,
     /// Key: "F1", "F2", ..., "F12", "S", "A", "Space", "PrintScreen", etc.
@@ -20,6 +23,9 @@ pub struct Config {
     /// Filename prefix for saved screenshots
     #[serde(default = "default_filename_prefix")]
     pub filename_prefix: String,
+    /// Filename suffix mode: "timestamp" (`prefix_YYYY-MM-DD_HH-MM-SS`) or "counter" (`prefix_1`, `prefix_2`, ...)
+    #[serde(default = "default_filename_format")]
+    pub filename_format: String,
     /// Whether to include the mouse cursor in captures
     #[serde(default)]
     pub capture_cursor: bool,
@@ -28,9 +34,13 @@ pub struct Config {
     /// UI theme: "dark", "light", or "system"
     #[serde(default = "default_theme")]
     pub theme: String,
-    /// UI language: "system", "uk", or "en"
+    /// UI language: "system" or a locale code (e.g. "uk", "en")
     #[serde(default = "default_language")]
     pub language: String,
+}
+
+fn default_hotkey_mode() -> String {
+    "combo".to_string()
 }
 
 fn default_format() -> String {
@@ -45,6 +55,10 @@ fn default_filename_prefix() -> String {
     "peek".to_string()
 }
 
+fn default_filename_format() -> String {
+    "timestamp".to_string()
+}
+
 fn default_theme() -> String {
     "dark".to_string()
 }
@@ -56,12 +70,14 @@ fn default_language() -> String {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            hotkey_mode: "combo".to_string(),
             hotkey_modifiers: vec!["alt".to_string()],
             hotkey_key: "F1".to_string(),
             save_directory: String::new(),
             image_format: "png".to_string(),
             jpeg_quality: 90,
             filename_prefix: "peek".to_string(),
+            filename_format: "timestamp".to_string(),
             capture_cursor: false,
             auto_copy_on_double_click: false,
             theme: "dark".to_string(),
@@ -112,6 +128,9 @@ impl Config {
 
     /// Convert config modifiers to Windows HOT_KEY_MODIFIERS
     pub fn get_win_modifiers(&self) -> HOT_KEY_MODIFIERS {
+        if self.hotkey_mode.eq_ignore_ascii_case("single") {
+            return HOT_KEY_MODIFIERS(0);
+        }
         let mut mods = HOT_KEY_MODIFIERS(0);
         for m in &self.hotkey_modifiers {
             match m.to_lowercase().as_str() {
@@ -127,7 +146,7 @@ impl Config {
 
     /// Convert config key string to Windows Virtual Key code
     pub fn get_win_vk(&self) -> u32 {
-        let key = self.hotkey_key.to_uppercase();
+        let key = self.hotkey_key.trim().to_uppercase();
         match key.as_str() {
             "F1" => VK_F1.0 as u32,
             "F2" => VK_F2.0 as u32,
@@ -141,16 +160,67 @@ impl Config {
             "F10" => VK_F10.0 as u32,
             "F11" => VK_F11.0 as u32,
             "F12" => VK_F12.0 as u32,
+            "F13" => VK_F13.0 as u32,
+            "F14" => VK_F14.0 as u32,
+            "F15" => VK_F15.0 as u32,
+            "F16" => VK_F16.0 as u32,
+            "F17" => VK_F17.0 as u32,
+            "F18" => VK_F18.0 as u32,
+            "F19" => VK_F19.0 as u32,
+            "F20" => VK_F20.0 as u32,
+            "F21" => VK_F21.0 as u32,
+            "F22" => VK_F22.0 as u32,
+            "F23" => VK_F23.0 as u32,
+            "F24" => VK_F24.0 as u32,
             "PRINTSCREEN" | "PRTSC" | "SNAPSHOT" => VK_SNAPSHOT.0 as u32,
             "INSERT" | "INS" => VK_INSERT.0 as u32,
             "DELETE" | "DEL" => VK_DELETE.0 as u32,
             "HOME" => VK_HOME.0 as u32,
             "END" => VK_END.0 as u32,
+            "PAGEUP" | "PGUP" => VK_PRIOR.0 as u32,
+            "PAGEDOWN" | "PGDN" => VK_NEXT.0 as u32,
             "PAUSE" => VK_PAUSE.0 as u32,
             "SPACE" => VK_SPACE.0 as u32,
             "ESCAPE" | "ESC" => VK_ESCAPE.0 as u32,
             "RETURN" | "ENTER" => VK_RETURN.0 as u32,
             "TAB" => VK_TAB.0 as u32,
+            "BACKSPACE" | "BACK" => VK_BACK.0 as u32,
+            "CAPSLOCK" => VK_CAPITAL.0 as u32,
+            "SCROLLLOCK" => VK_SCROLL.0 as u32,
+            "NUMLOCK" => VK_NUMLOCK.0 as u32,
+            "LEFT" => VK_LEFT.0 as u32,
+            "RIGHT" => VK_RIGHT.0 as u32,
+            "UP" => VK_UP.0 as u32,
+            "DOWN" => VK_DOWN.0 as u32,
+            "NUMPAD0" => VK_NUMPAD0.0 as u32,
+            "NUMPAD1" => VK_NUMPAD1.0 as u32,
+            "NUMPAD2" => VK_NUMPAD2.0 as u32,
+            "NUMPAD3" => VK_NUMPAD3.0 as u32,
+            "NUMPAD4" => VK_NUMPAD4.0 as u32,
+            "NUMPAD5" => VK_NUMPAD5.0 as u32,
+            "NUMPAD6" => VK_NUMPAD6.0 as u32,
+            "NUMPAD7" => VK_NUMPAD7.0 as u32,
+            "NUMPAD8" => VK_NUMPAD8.0 as u32,
+            "NUMPAD9" => VK_NUMPAD9.0 as u32,
+            "NUMPAD*" | "MULTIPLY" => VK_MULTIPLY.0 as u32,
+            "NUMPAD+" | "ADD" => VK_ADD.0 as u32,
+            "NUMPAD-" | "SUBTRACT" => VK_SUBTRACT.0 as u32,
+            "NUMPAD." | "DECIMAL" => VK_DECIMAL.0 as u32,
+            "NUMPAD/" | "DIVIDE" => VK_DIVIDE.0 as u32,
+            ";" => VK_OEM_1.0 as u32,
+            "=" => VK_OEM_PLUS.0 as u32,
+            "," => VK_OEM_COMMA.0 as u32,
+            "-" => VK_OEM_MINUS.0 as u32,
+            "." => VK_OEM_PERIOD.0 as u32,
+            "/" => VK_OEM_2.0 as u32,
+            "`" | "~" => VK_OEM_3.0 as u32,
+            "[" => VK_OEM_4.0 as u32,
+            "\\" => VK_OEM_5.0 as u32,
+            "]" => VK_OEM_6.0 as u32,
+            "'" => VK_OEM_7.0 as u32,
+            s if s.starts_with("VK_0X") => {
+                u32::from_str_radix(&s[5..], 16).unwrap_or(VK_F1.0 as u32)
+            }
             s if s.len() == 1 => {
                 let ch = s.chars().next().unwrap();
                 if ch.is_ascii_alphanumeric() {
@@ -163,7 +233,87 @@ impl Config {
         }
     }
 
+    /// Convert a Windows Virtual Key code into a canonical config key name.
+    pub fn vk_to_key_name(vk: u32) -> String {
+        match vk as u16 {
+            x if x == VK_F1.0 => "F1".into(),
+            x if x == VK_F2.0 => "F2".into(),
+            x if x == VK_F3.0 => "F3".into(),
+            x if x == VK_F4.0 => "F4".into(),
+            x if x == VK_F5.0 => "F5".into(),
+            x if x == VK_F6.0 => "F6".into(),
+            x if x == VK_F7.0 => "F7".into(),
+            x if x == VK_F8.0 => "F8".into(),
+            x if x == VK_F9.0 => "F9".into(),
+            x if x == VK_F10.0 => "F10".into(),
+            x if x == VK_F11.0 => "F11".into(),
+            x if x == VK_F12.0 => "F12".into(),
+            x if x == VK_F13.0 => "F13".into(),
+            x if x == VK_F14.0 => "F14".into(),
+            x if x == VK_F15.0 => "F15".into(),
+            x if x == VK_F16.0 => "F16".into(),
+            x if x == VK_F17.0 => "F17".into(),
+            x if x == VK_F18.0 => "F18".into(),
+            x if x == VK_F19.0 => "F19".into(),
+            x if x == VK_F20.0 => "F20".into(),
+            x if x == VK_F21.0 => "F21".into(),
+            x if x == VK_F22.0 => "F22".into(),
+            x if x == VK_F23.0 => "F23".into(),
+            x if x == VK_F24.0 => "F24".into(),
+            x if x == VK_SNAPSHOT.0 => "PrintScreen".into(),
+            x if x == VK_INSERT.0 => "Insert".into(),
+            x if x == VK_DELETE.0 => "Delete".into(),
+            x if x == VK_HOME.0 => "Home".into(),
+            x if x == VK_END.0 => "End".into(),
+            x if x == VK_PRIOR.0 => "PageUp".into(),
+            x if x == VK_NEXT.0 => "PageDown".into(),
+            x if x == VK_PAUSE.0 => "Pause".into(),
+            x if x == VK_SPACE.0 => "Space".into(),
+            x if x == VK_RETURN.0 => "Enter".into(),
+            x if x == VK_TAB.0 => "Tab".into(),
+            x if x == VK_BACK.0 => "Backspace".into(),
+            x if x == VK_CAPITAL.0 => "CapsLock".into(),
+            x if x == VK_SCROLL.0 => "ScrollLock".into(),
+            x if x == VK_NUMLOCK.0 => "NumLock".into(),
+            x if x == VK_LEFT.0 => "Left".into(),
+            x if x == VK_RIGHT.0 => "Right".into(),
+            x if x == VK_UP.0 => "Up".into(),
+            x if x == VK_DOWN.0 => "Down".into(),
+            x if x == VK_NUMPAD0.0 => "Numpad0".into(),
+            x if x == VK_NUMPAD1.0 => "Numpad1".into(),
+            x if x == VK_NUMPAD2.0 => "Numpad2".into(),
+            x if x == VK_NUMPAD3.0 => "Numpad3".into(),
+            x if x == VK_NUMPAD4.0 => "Numpad4".into(),
+            x if x == VK_NUMPAD5.0 => "Numpad5".into(),
+            x if x == VK_NUMPAD6.0 => "Numpad6".into(),
+            x if x == VK_NUMPAD7.0 => "Numpad7".into(),
+            x if x == VK_NUMPAD8.0 => "Numpad8".into(),
+            x if x == VK_NUMPAD9.0 => "Numpad9".into(),
+            x if x == VK_MULTIPLY.0 => "Numpad*".into(),
+            x if x == VK_ADD.0 => "Numpad+".into(),
+            x if x == VK_SUBTRACT.0 => "Numpad-".into(),
+            x if x == VK_DECIMAL.0 => "Numpad.".into(),
+            x if x == VK_DIVIDE.0 => "Numpad/".into(),
+            x if x == VK_OEM_1.0 => ";".into(),
+            x if x == VK_OEM_PLUS.0 => "=".into(),
+            x if x == VK_OEM_COMMA.0 => ",".into(),
+            x if x == VK_OEM_MINUS.0 => "-".into(),
+            x if x == VK_OEM_PERIOD.0 => ".".into(),
+            x if x == VK_OEM_2.0 => "/".into(),
+            x if x == VK_OEM_3.0 => "`".into(),
+            x if x == VK_OEM_4.0 => "[".into(),
+            x if x == VK_OEM_5.0 => "\\".into(),
+            x if x == VK_OEM_6.0 => "]".into(),
+            x if x == VK_OEM_7.0 => "'".into(),
+            0x30..=0x39 | 0x41..=0x5A => ((vk as u8) as char).to_string(),
+            _ => format!("VK_0x{:02X}", vk),
+        }
+    }
+
     pub fn display_hotkey(&self) -> String {
+        if self.hotkey_mode.eq_ignore_ascii_case("single") {
+            return self.hotkey_key.to_uppercase();
+        }
         let mut parts = Vec::new();
         for m in &self.hotkey_modifiers {
             parts.push(m.to_uppercase());

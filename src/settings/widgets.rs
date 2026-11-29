@@ -62,11 +62,11 @@ impl ThemePalette {
         }
     }
 
-    pub fn for_theme(theme: &str, _ctx: &egui::Context) -> Self {
+    pub fn for_theme(theme: &str, system_dark: bool) -> Self {
         match theme {
             "light" => Self::light(),
             "system" => {
-                if crate::win_util::is_windows_dark_theme() {
+                if system_dark {
                     Self::dark()
                 } else {
                     Self::light()
@@ -95,7 +95,12 @@ fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
 }
 
 /// Pill-shaped toggle switch with stretch-on-press knob (ported from Ref.html `.sw`).
-pub fn toggle_switch(ui: &mut egui::Ui, on: &mut bool, p: &ThemePalette) -> Response {
+pub fn toggle_switch(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    on: &mut bool,
+    p: &ThemePalette,
+) -> Response {
     let desired_size = Vec2::new(46.0, 26.0);
     let (rect, mut response) = ui.allocate_exact_size(desired_size, Sense::click());
     if response.clicked() {
@@ -105,11 +110,12 @@ pub fn toggle_switch(ui: &mut egui::Ui, on: &mut bool, p: &ThemePalette) -> Resp
     response = response.on_hover_cursor(CursorIcon::PointingHand);
 
     if ui.is_rect_visible(rect) {
-        let how_on = ui.ctx().animate_bool_responsive(response.id, *on);
+        let anim_id = Id::new(id_salt);
+        let how_on = ui.ctx().animate_bool_responsive(anim_id, *on);
         let pressed = response.is_pointer_button_down_on();
         let press_t = ui
             .ctx()
-            .animate_bool_with_time(response.id.with("press"), pressed, 0.12);
+            .animate_bool_with_time(anim_id.with("press"), pressed, 0.12);
 
         let track_off = if response.hovered() {
             p.bg_hover
@@ -197,7 +203,7 @@ pub fn segmented_control(
         };
 
         ui.painter().text(
-            btn_rect.center(),
+            Pos2::new(btn_rect.center().x, btn_rect.center().y - 1.0),
             egui::Align2::CENTER_CENTER,
             *label,
             egui::FontId::proportional(12.5),
@@ -213,7 +219,35 @@ pub fn segmented_control(
     changed
 }
 
-/// Custom button with hover highlight, press scale, and pointing-hand cursor (ported from Ref.html `.btn`).
+fn paint_gradient_rect(
+    ui: &egui::Ui,
+    rect: Rect,
+    radius: CornerRadius,
+    top: Color32,
+    bottom: Color32,
+) {
+    let mut mesh = egui::epaint::Mesh::default();
+    let mut tess = egui::epaint::Tessellator::new(
+        ui.ctx().pixels_per_point(),
+        egui::epaint::TessellationOptions::default(),
+        [0, 0],
+        vec![],
+    );
+    tess.tessellate_rect(
+        &egui::epaint::RectShape::filled(rect, radius, Color32::WHITE),
+        &mut mesh,
+    );
+    let h = rect.height().max(1.0);
+    for v in &mut mesh.vertices {
+        let t = ((v.pos.y - rect.top()) / h).clamp(0.0, 1.0);
+        let c = lerp_color(top, bottom, t);
+        let cov = v.color.a() as f32 / 255.0;
+        v.color = c.gamma_multiply(cov);
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+}
+
+/// Custom button with subtle vertical gradient, hover highlight, press scale, and pointing-hand cursor (ported from Ref.html `.btn`).
 pub fn action_button(
     ui: &mut egui::Ui,
     label: &str,
@@ -241,40 +275,54 @@ pub fn action_button(
             .animate_bool_with_time(response.id.with("press"), pressed, 0.08);
         let draw_rect = rect.shrink(1.2 * press_t);
 
-        let (fill, stroke, text_col) = match kind {
-            ButtonKind::Primary => (
-                if hovered { p.accent_hover } else { p.accent },
-                Stroke::NONE,
-                Color32::WHITE,
-            ),
-            ButtonKind::Secondary => (
-                if hovered { p.bg_hover } else { p.bg_control },
-                Stroke::new(1.0, p.border),
-                p.text_primary,
-            ),
-            ButtonKind::Ghost => (
+        let (top_col, bottom_col, stroke, text_col) = match kind {
+            ButtonKind::Primary => {
+                let base = if hovered { p.accent_hover } else { p.accent };
+                (
+                    lerp_color(base, Color32::WHITE, 0.14),
+                    lerp_color(base, Color32::BLACK, 0.12),
+                    Stroke::NONE,
+                    Color32::WHITE,
+                )
+            }
+            ButtonKind::Secondary => {
+                let base = if hovered { p.bg_hover } else { p.bg_control };
+                (
+                    lerp_color(base, Color32::WHITE, 0.05),
+                    lerp_color(base, Color32::BLACK, 0.08),
+                    Stroke::new(1.0, p.border),
+                    p.text_primary,
+                )
+            }
+            ButtonKind::Ghost => {
                 if hovered {
-                    p.bg_control
+                    (
+                        lerp_color(p.bg_control, Color32::WHITE, 0.04),
+                        lerp_color(p.bg_control, Color32::BLACK, 0.06),
+                        Stroke::NONE,
+                        p.text_primary,
+                    )
                 } else {
-                    Color32::TRANSPARENT
-                },
-                Stroke::NONE,
-                if hovered {
-                    p.text_primary
-                } else {
-                    p.text_secondary
-                },
-            ),
+                    (
+                        Color32::TRANSPARENT,
+                        Color32::TRANSPARENT,
+                        Stroke::NONE,
+                        p.text_secondary,
+                    )
+                }
+            }
         };
 
         let radius = CornerRadius::same(9);
-        ui.painter().rect_filled(draw_rect, radius, fill);
+        if top_col != Color32::TRANSPARENT || bottom_col != Color32::TRANSPARENT {
+            paint_gradient_rect(ui, draw_rect, radius, top_col, bottom_col);
+        }
         if stroke != Stroke::NONE {
             ui.painter()
                 .rect_stroke(draw_rect, radius, stroke, egui::StrokeKind::Inside);
         }
         ui.painter().text(
-            draw_rect.center(),
+            Pos2::new(draw_rect.center().x, draw_rect.center().y - 1.0),
             egui::Align2::CENTER_CENTER,
             label,
             font,
@@ -360,7 +408,7 @@ pub fn chip_toggle(
 
     let text_x = draw_rect.center().x + extra_w * 0.35;
     ui.painter().text(
-        Pos2::new(text_x, draw_rect.center().y),
+        Pos2::new(text_x, draw_rect.center().y - 1.0),
         egui::Align2::CENTER_CENTER,
         label,
         font,
@@ -375,12 +423,25 @@ pub fn chip_toggle(
     }
 }
 
-/// Custom dropdown selector with styled popup menu (ported from Ref.html `.dd`).
+fn rotate_vec2(v: Vec2, angle: f32) -> Vec2 {
+    let (sin, cos) = angle.sin_cos();
+    Vec2::new(v.x * cos - v.y * sin, v.x * sin + v.y * cos)
+}
+
+fn ease_out_cubic(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    1.0 - (1.0 - t).powi(3)
+}
+
+/// Custom dropdown selector with an animated popup menu (ported from Ref.html `.dd`).
+///
+/// `options` holds `(value, label)` pairs, so the stored value and the displayed
+/// text can differ (used for localized option names).
 pub fn custom_dropdown(
     ui: &mut egui::Ui,
     id_salt: &str,
     selected: &mut String,
-    options: &[&str],
+    options: &[(&str, &str)],
     width: f32,
     p: &ThemePalette,
 ) -> bool {
@@ -398,6 +459,20 @@ pub fn custom_dropdown(
         is_open = !is_open;
     }
 
+    // Both animations request repaints while they are running.
+    let chevron_t = ui
+        .ctx()
+        .animate_bool_with_time(Id::new(id_salt).with("chevron"), is_open, 0.24);
+    let open_t = ui
+        .ctx()
+        .animate_bool_with_time(Id::new(id_salt).with("expand"), is_open, 0.18);
+
+    let current_label = options
+        .iter()
+        .find(|(value, _)| *value == selected.as_str())
+        .map(|(_, label)| *label)
+        .unwrap_or(selected.as_str());
+
     let fill = if is_open || response.hovered() {
         p.bg_hover
     } else {
@@ -413,71 +488,116 @@ pub fn custom_dropdown(
         egui::StrokeKind::Inside,
     );
 
-    ui.painter().text(
-        Pos2::new(rect.left() + 12.0, rect.center().y),
+    let label_clip = Rect::from_min_max(
+        Pos2::new(rect.left() + 10.0, rect.top()),
+        Pos2::new(rect.right() - 26.0, rect.bottom()),
+    );
+    ui.painter().with_clip_rect(label_clip).text(
+        Pos2::new(rect.left() + 12.0, rect.center().y - 1.0),
         egui::Align2::LEFT_CENTER,
-        selected.as_str(),
+        current_label,
         egui::FontId::proportional(12.5),
         p.text_primary,
     );
 
-    // Chevron arrow
-    let ch_x = rect.right() - 16.0;
-    let ch_y = rect.center().y;
+    // Chevron rotates smoothly instead of swapping between two static glyphs.
+    let ch_center = Pos2::new(rect.right() - 16.0, rect.center().y);
+    let angle = chevron_t * std::f32::consts::PI;
     let ch_stroke = Stroke::new(1.6, p.text_secondary);
-    if is_open {
-        ui.painter()
-            .line_segment([Pos2::new(ch_x - 4.0, ch_y + 2.0), Pos2::new(ch_x, ch_y - 2.0)], ch_stroke);
-        ui.painter()
-            .line_segment([Pos2::new(ch_x, ch_y - 2.0), Pos2::new(ch_x + 4.0, ch_y + 2.0)], ch_stroke);
-    } else {
-        ui.painter()
-            .line_segment([Pos2::new(ch_x - 4.0, ch_y - 2.0), Pos2::new(ch_x, ch_y + 2.0)], ch_stroke);
-        ui.painter()
-            .line_segment([Pos2::new(ch_x, ch_y + 2.0), Pos2::new(ch_x + 4.0, ch_y - 2.0)], ch_stroke);
-    }
+    let tip_l = ch_center + rotate_vec2(Vec2::new(-4.0, -2.0), angle);
+    let tip_c = ch_center + rotate_vec2(Vec2::new(0.0, 2.0), angle);
+    let tip_r = ch_center + rotate_vec2(Vec2::new(4.0, -2.0), angle);
+    ui.painter().line_segment([tip_l, tip_c], ch_stroke);
+    ui.painter().line_segment([tip_c, tip_r], ch_stroke);
 
-    if is_open {
-        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            is_open = false;
-        }
+    if open_t > 0.001 {
+        let row_h = 30.0;
+        let row_gap = 2.0;
+        let pad = 5.0;
+        let gap = 6.0;
+        let max_menu_h = 210.0;
+        let full_h = options.len() as f32 * row_h
+            + options.len().saturating_sub(1) as f32 * row_gap
+            + pad * 2.0;
+        let content_h = full_h.min(max_menu_h);
+        let screen = ui.ctx().content_rect();
+        let below_y = rect.bottom() + gap;
+        let above_y = rect.top() - gap - content_h;
+        let open_upwards =
+            below_y + content_h > screen.bottom() - 8.0 && above_y >= screen.top() + 8.0;
+        let menu_top = if open_upwards { above_y } else { below_y };
+        let menu_rect = Rect::from_min_size(
+            Pos2::new(rect.left(), menu_top),
+            Vec2::new(width, content_h),
+        );
 
-        let area_resp = egui::Area::new(popup_id.with("area"))
+        // The menu is revealed by growing the clip rect, which produces the
+        // "unfolding" effect instead of the panel simply appearing on top.
+        let reveal = content_h * ease_out_cubic(open_t);
+        let clip = if open_upwards {
+            Rect::from_min_max(
+                Pos2::new(menu_rect.left(), menu_rect.bottom() - reveal),
+                menu_rect.max,
+            )
+        } else {
+            Rect::from_min_max(menu_rect.min, Pos2::new(menu_rect.right(), menu_rect.top() + reveal))
+        };
+
+        egui::Area::new(popup_id.with("area"))
             .order(egui::Order::Foreground)
-            .fixed_pos(Pos2::new(rect.left(), rect.bottom() + 6.0))
+            .fixed_pos(menu_rect.min)
+            .interactable(open_t > 0.5)
             .show(ui.ctx(), |ui| {
+                ui.shrink_clip_rect(clip);
                 Frame::NONE
                     .fill(p.bg_card)
                     .stroke(Stroke::new(1.0, p.border))
                     .corner_radius(CornerRadius::same(12))
+                    .shadow(egui::epaint::Shadow {
+                        offset: [0, 6],
+                        blur: 18,
+                        spread: 0,
+                        color: Color32::from_black_alpha(70),
+                    })
                     .inner_margin(Margin::same(5))
                     .show(ui, |ui| {
-                        ui.set_width(width - 10.0);
+                        ui.set_width(width - pad * 2.0);
                         egui::ScrollArea::vertical()
-                            .max_height(210.0)
+                            .max_height(content_h - pad * 2.0)
+                            .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                ui.spacing_mut().item_spacing.y = 2.0;
-                                for &opt in options {
-                                    let is_sel = selected == opt;
+                                ui.spacing_mut().item_spacing.y = row_gap;
+                                for (i, &(value, label)) in options.iter().enumerate() {
+                                    let is_sel = selected == value;
+
+                                    // Staggered slide-in: each row starts a bit
+                                    // later and drops into place.
+                                    let delay = i as f32 * 0.04;
+                                    let item_t = ((open_t - delay) / (1.0 - delay).max(0.001))
+                                        .clamp(0.0, 1.0);
+                                    let dy = (1.0 - ease_out_cubic(item_t)) * -6.0;
+
                                     let (item_rect, item_resp) = ui.allocate_exact_size(
-                                        Vec2::new(ui.available_width(), 28.0),
+                                        Vec2::new(ui.available_width(), row_h),
                                         Sense::click(),
                                     );
+                                    let item_rect =
+                                        item_rect.translate(Vec2::new(0.0, dy));
                                     let item_resp =
                                         item_resp.on_hover_cursor(CursorIcon::PointingHand);
 
                                     if item_resp.hovered() {
                                         ui.painter().rect_filled(
                                             item_rect,
-                                            CornerRadius::same(7),
+                                            CornerRadius::same(8),
                                             p.bg_control,
                                         );
                                     }
 
                                     ui.painter().text(
-                                        Pos2::new(item_rect.left() + 10.0, item_rect.center().y),
+                                        Pos2::new(item_rect.left() + 10.0, item_rect.center().y - 1.0),
                                         egui::Align2::LEFT_CENTER,
-                                        opt,
+                                        label,
                                         egui::FontId::proportional(12.5),
                                         if is_sel {
                                             p.text_primary
@@ -487,19 +607,22 @@ pub fn custom_dropdown(
                                     );
 
                                     if is_sel {
-                                        ui.painter().circle_filled(
-                                            Pos2::new(
-                                                item_rect.right() - 12.0,
-                                                item_rect.center().y,
-                                            ),
-                                            3.5,
-                                            p.accent,
-                                        );
+                                        let dot_t = ease_out_cubic(open_t);
+                                        if dot_t > 0.01 {
+                                            ui.painter().circle_filled(
+                                                Pos2::new(
+                                                    item_rect.right() - 12.0,
+                                                    item_rect.center().y,
+                                                ),
+                                                3.5 * dot_t,
+                                                p.accent,
+                                            );
+                                        }
                                     }
 
-                                    if item_resp.clicked() {
-                                        if selected != opt {
-                                            *selected = opt.to_string();
+                                    if item_resp.clicked() && open_t > 0.5 {
+                                        if selected != value {
+                                            *selected = value.to_string();
                                             changed = true;
                                         }
                                         is_open = false;
@@ -509,15 +632,15 @@ pub fn custom_dropdown(
                     });
             });
 
-        if ui.input(|i| i.pointer.any_click())
-            && !response.hovered()
-            && !area_resp.response.hovered()
-        {
-            if let Some(pos) = ui.input(|i| i.pointer.interact_pos()) {
-                if !area_resp.response.rect.contains(pos) && !rect.contains(pos) {
-                    is_open = false;
-                }
-            }
+        let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        let clicked_outside = ui.input(|i| {
+            i.pointer.any_click()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|pos| !rect.contains(pos) && !menu_rect.contains(pos))
+        });
+        if escape || clicked_outside {
+            is_open = false;
         }
     }
 
@@ -671,7 +794,7 @@ pub fn text_field(
 /// Sidebar navigation pill with hover and active states.
 pub fn sidebar_nav_item(
     ui: &mut egui::Ui,
-    icon: &str,
+    icon: egui_material_icons::MaterialIcon,
     label: &str,
     active: bool,
     p: &ThemePalette,
@@ -706,15 +829,16 @@ pub fn sidebar_nav_item(
             .rect_stroke(rect, radius, stroke, egui::StrokeKind::Inside);
     }
 
+    let styled_icon = if active { icon.filled() } else { icon.outlined() };
     ui.painter().text(
-        Pos2::new(rect.left() + 14.0, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        icon,
-        egui::FontId::proportional(14.0),
+        Pos2::new(rect.left() + 21.0, rect.center().y),
+        egui::Align2::CENTER_CENTER,
+        styled_icon.codepoint,
+        egui::FontId::new(17.0, styled_icon.font_family()),
         icon_col,
     );
     ui.painter().text(
-        Pos2::new(rect.left() + 36.0, rect.center().y),
+        Pos2::new(rect.left() + 38.0, rect.center().y - 1.0),
         egui::Align2::LEFT_CENTER,
         label,
         egui::FontId::proportional(13.5),

@@ -1,0 +1,134 @@
+# ─── Peek — Spanish locale ───────────────────────────────────────────────────
+
+lang_name = Español
+
+# ─── Errors (main.rs) ───
+err_capture_screen = No se pudo capturar la pantalla.
+err_register_hotkey_fmt = No se pudo registrar el atajo {hotkey}.\nPuede estar en uso por otra aplicación.\n\nCambia el atajo en Ajustes o en config.toml.
+err_spawn_overlay_fmt = No se pudo iniciar la superposición: {err}
+err_reregister_hotkey_fmt = No se pudo registrar el nuevo atajo {hotkey}.
+
+# ─── Tray (tray.rs) ───
+tray_capture = Hacer captura
+tray_settings = Ajustes...
+tray_exit = Salir
+
+# ─── Dialogs (win_util/dialogs.rs) ───
+dlg_save_title = Guardar captura como...
+dlg_folder_title = Seleccionar carpeta para guardar capturas
+dlg_all_files = Todos los archivos
+
+# ─── Overlay (overlay/) ───
+ov_copied = ¡Copiado al portapapeles!
+ov_copy_failed = No se pudo copiar al portapapeles.
+ov_saved_prefix = Guardado
+ov_save_failed_prefix = Error al guardar
+ov_occluded_rendered = La ventana está oculta — mostrando renderizado directo.
+ov_render_failed = No se pudo renderizar la ventana.
+ov_hint = Arrastra para seleccionar  ·  doble clic — ventana  ·  Esc — salir
+ov_tip_copy = Copiar (Ctrl+C)
+ov_tip_save = Guardar (Ctrl+S)
+ov_tip_rerender = Actualizar renderizado de ventana
+ov_tip_close = Cerrar (Esc)
+ov_render_unavailable = renderizado no disponible
+ov_tool_arrow = Flecha
+ov_tool_rect = Rectángulo
+ov_tool_pen = Lápiz
+ov_tool_highlighter = Resaltador
+ov_tool_text = Texto
+ov_tool_pixelate = Pixelar
+ov_tip_color = Color
+ov_tip_size = Tamaño (o rueda del ratón)
+ov_tip_undo = Deshacer (Ctrl+Z)
+ov_text_hint = Escribe texto…
+
+# ─── Settings window & sidebar ───
+set_window_title = Ajustes de Peek
+set_nav_general = General
+set_nav_capture = Captura
+set_nav_hotkeys = Atajos
+set_nav_saving = Guardado
+set_nav_about = Acerca de
+set_version_prefix = Versión
+set_reset = Restablecer
+set_saved = ✓ Guardado
+set_apply = Aplicar
+set_cancel = Cancelar
+
+# ─── General tab ───
+set_general_sub = Comportamiento y apariencia de la aplicación
+set_autostart = Iniciar con Windows
+set_autostart_sub = Iniciar automáticamente en segundo plano al iniciar sesión
+set_language = Idioma
+set_language_sub = Idioma de la interfaz
+set_lang_auto = Automático
+set_theme = Tema
+set_theme_sub = Apariencia de la ventana de ajustes
+set_theme_dark = Oscuro
+set_theme_light = Claro
+set_theme_system = Sistema
+set_quick_capture = Captura rápida
+set_quick_capture_sub = Abrir la superposición de selección ahora
+set_take_shot = Hacer captura
+
+# ─── Capture tab ───
+set_capture_sub = Opciones de selección y captura de ventanas
+set_cursor = Capturar cursor del ratón
+set_cursor_sub = Incluir el puntero del ratón en las capturas
+set_autocopy = Copiar con doble clic
+set_autocopy_sub = Copiar automáticamente una ventana al portapapeles con doble clic
+
+# ─── Hotkeys tab ───
+set_hotkeys_sub = Tecla o combinación para activar la superposición
+set_hotkey_mode = Modo de activación
+set_hotkey_mode_sub = Una sola tecla sin modificadores o combinación de teclas
+set_hotkey_single = 1 tecla
+set_hotkey_combo = Combo
+set_single_key = Tecla de activación
+set_single_key_sub = Haz clic en el campo y pulsa cualquier tecla
+set_press_any_key = Pulsa cualquier tecla… (Esc para cancelar)
+set_click_to_bind = Haz clic para cambiar
+set_modifiers = Modificadores
+set_modifiers_sub = Selecciona una o más teclas modificadoras
+set_main_key = Tecla principal
+set_main_key_sub = Se aplica inmediatamente al pulsar Aplicar
+set_current_combo = Atajo actual
+
+# ─── Saving tab ───
+set_saving_sub = Carpeta de destino y formato de imagen
+set_save_folder = Carpeta de guardado
+set_save_folder_sub = Si está vacío, se abrirá el diálogo «Guardar como...»
+set_save_folder_hint = Preguntar cada vez («Guardar como...»)
+set_browse = Examinar…
+set_format = Formato de imagen
+set_format_sub = PNG — sin pérdidas, JPG — archivo más pequeño
+set_jpeg_quality = Calidad JPEG
+set_jpeg_quality_sub = Un valor más alto ofrece mejor calidad y mayor tamaño
+set_filename_prefix = Prefijo del nombre
+set_filename_prefix_sub = Ejemplo: peek_2026-11-25_17-55-00
+set_filename_prefix_num_sub = Ejemplo: peek_1, peek_2 (o Screenshot_1)
+set_filename_mode = Formato de nombre
+set_filename_mode_sub = Añadir fecha y hora o número secuencial
+set_filename_mode_date = Fecha y hora
+set_filename_mode_num = Número
+
+# ─── About tab ───
+set_about_sub = Información de la aplicación y atajos rápidos
+set_about_desc = Herramienta rápida y ligera de capturas para Windows con captura directa de ventanas ocultas y anotaciones.
+set_about_author = Autor
+set_about_repo = Repositorio GitHub
+set_about_config = Archivo de ajustes
+set_about_open_folder = Abrir carpeta
+set_about_tips_title = Atajos y consejos
+set_about_tip_dblclick_k = Doble clic
+set_about_tip_dblclick_v = Ajustar a la ventana (funciona incluso si está oculta)
+set_about_tip_wheel_k = Rueda del ratón
+set_about_tip_wheel_v = Ajustar el tamaño de la herramienta
+set_about_tip_rmb_k = Clic derecho
+set_about_tip_rmb_v = Deseleccionar herramienta activa
+set_about_tip_cs_k = Ctrl+C / Ctrl+S
+set_about_tip_cs_v = Copiar al portapapeles / Guardar en archivo
+set_about_tip_az_k = Ctrl+A / Ctrl+Z
+set_about_tip_az_v = Seleccionar todo / Deshacer última anotación
+set_about_tip_esc_k = Shift+Enter / Esc
+set_about_tip_esc_v = Nueva línea en texto / Cancelar o cerrar

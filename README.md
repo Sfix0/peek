@@ -1,85 +1,110 @@
-# 🔍 Peek — Швидкий, легкий та розумний скріншотер (Rust + egui)
+# Peek
 
-Аналог Lightshot на чистому **Rust + egui/wgpu**, оптимізований під мінімальне споживання ресурсів та розширений інтелектуальною детекцією вікон.
+> Fast, lightweight, and smart screenshot tool for Windows — built in pure **Rust** with **egui (glow/OpenGL)**, featuring built-in annotations and direct capture of occluded windows.
 
----
+<p align="center">
+  <img src="Assets/banner.png" alt="Peek — Fast, lightweight & smart screenshot tool for Windows" />
+</p>
 
-## 🌟 Ключові особливості
-
-1. **⚡ Мізерне споживання ОЗП у фоні, без консолі:**
-   - Додаток збирається як GUI-застосунок (`windows_subsystem`), тому **консольне вікно не з'являється** — ні при старті, ні при знімку.
-   - У фоні працює лише Win32 API (`RegisterHotKey` + `GetMessageW`) і маленька іконка в системному треї, **~2–4 МБ RAM**.
-   - Вікно egui / wgpu піднімається **лише в момент знімка** і повністю звільняє ресурси після збереження чи закриття.
-
-2. **🪟 Детекція вікон без візуального шуму:**
-   - Під час виділення **немає автопідсвічування кожного вікна** — жодних рамок і підписів під курсором, як у Lightshot.
-   - **Подвійний клік** по вікну — рамка виділення миттєво прилипає точно до його фізичних меж (`DwmGetWindowAttribute` без прозорих невидимих тіней Windows 10/11).
-
-3. **🪟 Прямий рендер перекритого вікна (без фокуса):**
-   - Додаток аналізує Z-порядок вікон. Якщо обране вікно частково або повністю закрите іншими:
-     - при подвійному кліку воно **автоматично рендериться напряму** через `PrintWindow(PW_RENDERFULLCONTENT)`, тому у виділенні та в готовому знімку видно саме його вміст, а не вікна, що його перекривають;
-     - **жодного підняття вікна на передній план і жодного перехоплення фокуса** — нічого не стрибає на екрані й не збиває вашу роботу;
-     - кнопка **«♻️ Оновити рендер»** у тулбарі повторює рендер (наприклад, якщо вміст вікна змінився);
-     - якщо вікно наполягає на апаратному рендері й `PrintWindow` повертає порожнє зображення, робиться повторна спроба класичним `WM_PRINT`, а у тулбарі з'являється попередження.
-
-5. **🎛️ Мінімальний UI як у Lightshot:**
-   - Затемнений екран, рамка виділення з розміром у пікселях і компактна панель з іконок: **📋 копіювати · 💾 зберегти · ♻️ оновити рендер · ✖ закрити** (підказки — при наведенні).
-   - Увесь інтерфейс оверлея — кілька іконок і один рядок підказки, без зайвих кнопок.
-
-6. **⌨️ Повністю настроювана гаряча клавіша:**
-   - Немає клавіші `PrintScreen`? Не проблема! За замовчуванням встановлено **`ALT + F1`**.
-   - Ви можете призначити будь-яку комбінацію у `config.toml` (наприклад, `CTRL + SHIFT + S`, `F2`, `ALT + A` тощо).
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?logo=windows)](https://github.com/Sfix0/peek)
+[![Language: Rust](https://img.shields.io/badge/Language-Rust-EA580C?logo=rust)](Cargo.toml)
+[![UI: egui + glow](https://img.shields.io/badge/UI-egui%20%2F%20glow-FB923C)](Cargo.toml)
+[![Idle RAM: 1.4 MB](https://img.shields.io/badge/Idle%20RAM-1.4%20MB-22C55E)](RESOURCE_TEST.md)
+[![Locales: 7 Languages](https://img.shields.io/badge/Locales-7%20Languages-38BDF8)](Assets/Locales/)
 
 ---
 
-## 🚀 Гарячі клавіші під час виділення
+## <img src="Assets/icons/star.svg" width="20" height="20"> Key Highlights
 
-* **Подвійний клік на вікно** — Виділити це вікно (перекрите вікно одразу рендериться напряму).
-* **Перетягування маркерами (8 точок)** — Зміна розміру області.
-* **Перетягування за центр області** — Переміщення рамки.
-* **Ctrl + C** — Скопіювати виділену область у буфер обміну Windows і закрити.
-* **Ctrl + S** — Зберегти виділену область у папку зображень (PNG) і закрити.
-* **Esc** — Скасувати / Закрити оверлей.
-
----
-
-## 🔔 Іконка в треї (замість консолі)
-
-* **Лівий клік** — зробити знімок.
-* **Правий клік** — меню: «Зняти знімок» (з поточною гарячою клавішею) та «Вихід».
+* **Ultra-Light Background Daemon (`1.4 MB` RAM):** Runs silently in the system tray using pure Win32 API (`RegisterHotKey` + `GetMessageW`) with **0% CPU/GPU** usage and **no console window**. The OpenGL overlay process spawns only when taking a screenshot and frees all RAM/VRAM immediately on close.
+* **Direct Occluded Window Capture:** Double-click any window to snap precisely to its visual bounds (`DwmGetWindowAttribute`, excluding invisible Windows 10/11 drop shadows). If the window is partially or fully covered by other windows, Peek renders it directly via `PrintWindow(PW_RENDERFULLCONTENT)` (with `WM_PRINT` fallback) **without bringing it to the foreground or stealing focus**.
+* **Built-in Annotation Tools:** Draw **Arrows**, **Rectangles**, **Freehand Pen**, **Highlighter**, **Text**, and **Pixelate/Blur** directly inside the selection overlay, with customizable color palette, brush size (or mouse wheel), and `Ctrl+Z` undo.
+* **Clean, Distraction-Free Overlay:** Dimmed backdrop, crisp pixel dimensions readout, 8-point resize handles, floating annotation & action toolbars, and zero noisy hover highlights.
+* **Flexible Hotkeys & Saving:** Supports both **single-key** (e.g. `PrintScreen`, `Insert`, `F1`) and **combo** (e.g. `Alt + F1`, `Ctrl + Shift + S`) triggers. Save as **PNG** or **JPEG** (configurable quality) with timestamp or sequential counter naming, or copy straight to clipboard.
+* **Modern Settings UI & 7 Languages:** Native-feeling Dark, Light, and System themes, plus **7 built-in languages** (`en`, `uk`, `de`, `es`, `fr`, `pl`, `pt`) with hot-reloadable `.lang` files in `Assets/Locales/`.
 
 ---
 
-## ⚙️ Налаштування (`config.toml`)
+## <img src="Assets/icons/speed.svg" width="20" height="20"> Resource Footprint
 
-Файл створюється автоматично при першому запуску:
+Measured on Windows 11 Pro (1920×1080, release build, `glow` OpenGL renderer — see [RESOURCE_TEST.md](RESOURCE_TEST.md) for full methodology):
 
-```toml
-# Модифікатори: "ctrl", "alt", "shift", "win"
-hotkey_modifiers = ["alt"]
-
-# Клавіша: "F1", "F2", ..., "F12", "S", "A", "Space", "PrintScreen" тощо
-hotkey_key = "F1"
-
-# Папка збереження (якщо пусто, зберігає в Pictures/Screenshots)
-save_directory = ""
-
-# Автоматично копіювати в буфер при подвійному кліку (якщо не перекрито)
-auto_copy_on_double_click = false
-```
+| State | Private Working Set (Task Manager) | CPU (Idle) | GPU (Idle) | Notes |
+|:---|:---:|:---:|:---:|:---|
+| **Background Daemon (Tray)** | **1.4 MB** | 0% | 0% | Pure Win32 message loop; ~21 ms startup |
+| **Selection Overlay** | **~51.5 MB** | 0% | 0.0–0.3% | Spawned on demand; 0 MB after `Esc` / `Ctrl+C` / `Ctrl+S` |
+| **Settings Window** | **34.8 MB** | 0% | 0% | Runs in a separate short-lived process |
 
 ---
 
-## 🛠️ Запуск
+## <img src="Assets/icons/keyboard.svg" width="20" height="20"> Shortcuts & Controls
 
-### Фоновий режим (очікування хоткею):
+| Action | Shortcut / Gesture |
+|:---|:---|
+| **Snap to Window (even if occluded)** | **Double-click** on window |
+| **Select Entire Screen** | **`Ctrl + A`** |
+| **Copy to Clipboard & Close** | **`Ctrl + C`** |
+| **Save to File & Close** | **`Ctrl + S`** |
+| **Undo Last Annotation** | **`Ctrl + Z`** |
+| **Adjust Tool Size** | **Mouse wheel** |
+| **Deselect Active Drawing Tool** | **Right-click** |
+| **New Line in Text Tool** | **`Shift + Enter`** |
+| **Cancel / Close Overlay** | **`Esc`** |
+
+---
+
+## <img src="Assets/icons/settings.svg" width="20" height="20"> CLI & Configuration
+
+Peek stores its settings in `config.toml` next to the executable (auto-created on first launch) and can also be configured visually via **Tray → Settings...**:
+
 ```bash
-peek.exe
+peek.exe              # Start background tray daemon
+peek.exe --overlay    # Open screenshot overlay immediately (-o)
+peek.exe --settings   # Open settings window directly (-s)
 ```
-*(Жодної консолі: додаток просто з'являється іконкою в треї.)*
 
-### Миттєвий знімок (режим оверлею):
-```bash
-peek.exe --overlay
+---
+
+## <img src="Assets/icons/folder.svg" width="20" height="20"> Project Structure
+
+```text
+peek/
+├── Assets/
+│   ├── Locales/      # Plain-text runtime translations (en, uk, de, es, fr, pl, pt)
+│   ├── icons/        # README section icons
+│   └── banner.png    # Project banner
+├── src/
+│   ├── i18n/         # Locale loader & embedded fallbacks
+│   ├── overlay/      # Selection overlay, annotations & toolbars
+│   ├── settings/     # Settings UI (Dark / Light / System themes)
+│   ├── win_util/     # Win32 window capture, DWM bounds, dialogs & hotkeys
+│   ├── config.rs     # TOML configuration
+│   ├── icon.rs       # Procedural tray & window icon
+│   ├── tray.rs       # System tray integration
+│   └── main.rs       # Entry point & daemon loop
+├── Cargo.toml
+└── RESOURCE_TEST.md  # Detailed CPU/RAM/GPU benchmark report
 ```
-*(Можна повісити цей режим на ярлик робочого столу або макроклавішу миші/клавіатури)*.
+
+---
+
+## <img src="Assets/icons/rocket.svg" width="20" height="20"> Getting Started
+
+### Build from Source
+
+Requires the **Rust** toolchain (`edition 2024`) on Windows:
+
+```bash
+git clone https://github.com/Sfix0/peek.git
+cd peek
+cargo build --release
+```
+
+The optimized binary will be generated at `target/release/peek.exe`.
+
+---
+
+## <img src="Assets/icons/license.svg" width="20" height="20"> License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
