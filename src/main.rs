@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+mod cli;
 mod config;
 mod i18n;
 mod icon;
@@ -13,7 +14,9 @@ use overlay::ScreenshotOverlay;
 use std::env;
 use std::path::PathBuf;
 use std::process::Command;
-use windows::core::PCWSTR;
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
+use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -24,6 +27,13 @@ fn main() {
     win_util::enable_dpi_awareness();
 
     let args: Vec<String> = env::args().collect();
+
+    if let Some(exit_code) = cli::try_run(&args) {
+        if exit_code != 0 {
+            std::process::exit(exit_code);
+        }
+        return;
+    }
 
     // Check if launched in overlay mode
     if args.iter().any(|a| a == "--overlay" || a == "-o") {
@@ -106,6 +116,20 @@ fn run_overlay_mode() {
 }
 
 fn run_daemon_mode() {
+    let mutex_handle = unsafe {
+        let handle = CreateMutexW(None, false, w!("Local\\PeekScreenshotDaemonMutex"));
+        if let Ok(h) = handle {
+            if GetLastError() == ERROR_ALREADY_EXISTS {
+                let _ = CloseHandle(h);
+                settings::run_already_running_dialog();
+                return;
+            }
+            Some(h)
+        } else {
+            None
+        }
+    };
+
     let mut config = Config::load();
 
     // No console window: the only UI is the tray icon.
@@ -163,5 +187,8 @@ fn run_daemon_mode() {
         }
 
         let _ = UnregisterHotKey(None, HOTKEY_ID);
+        if let Some(h) = mutex_handle {
+            let _ = CloseHandle(h);
+        }
     }
 }

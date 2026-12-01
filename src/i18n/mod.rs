@@ -65,6 +65,10 @@ define_strings!(
     err_register_hotkey_fmt,
     err_spawn_overlay_fmt,
     err_reregister_hotkey_fmt,
+    already_running_title,
+    already_running_msg,
+    already_running_capture,
+    already_running_settings,
     // Tray (tray.rs)
     tray_capture,
     tray_settings,

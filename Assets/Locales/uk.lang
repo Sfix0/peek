@@ -141,3 +141,8 @@ set_about_tip_az_k = Ctrl+A / Ctrl+Z
 set_about_tip_az_v = Весь екран / Скасувати останню анотацію
 set_about_tip_esc_k = Shift+Enter / Esc
 set_about_tip_esc_v = Новий рядок у тексті / Скасувати або закрити
+
+already_running_title = Peek
+already_running_msg = Peek вже запущено у фоновому режимі (у системному треї).
+already_running_capture = Зробити скрін
+already_running_settings = Відкрити налаштування

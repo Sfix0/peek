@@ -62,7 +62,14 @@ Peek stores its settings in `config.toml` next to the executable (auto-created o
 peek.exe              # Start background tray daemon
 peek.exe --overlay    # Open screenshot overlay immediately (-o)
 peek.exe --settings   # Open settings window directly (-s)
+
+peek.exe --help       # Show CLI help
+peek.exe windows      # List visible windows (--json supported)
+peek.exe monitors     # List connected monitors (--json supported)
+peek.exe shot         # Take a headless screenshot (use --screen, --active, --window, --hwnd, --monitor, --region, --out, --clip, --delay)
 ```
+
+> **Note (Windows CLI output):** Because `peek.exe` is built with `windows_subsystem = "windows"` (no console window), `cmd` and PowerShell do not wait on plain `>` redirection (`peek.exe windows > out.txt`). Use a pipe (`.\peek.exe windows | Out-File out.txt` / `.\peek.exe windows | Out-String`) or `Start-Process -Wait -RedirectStandardOutput` when capturing output.
 
 ---
 

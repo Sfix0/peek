@@ -132,3 +132,8 @@ set_about_tip_az_k = Ctrl+A / Ctrl+Z
 set_about_tip_az_v = Zaznacz wszystko / Cofnij ostatnią adnotację
 set_about_tip_esc_k = Shift+Enter / Esc
 set_about_tip_esc_v = Nowa linia w tekście / Anuluj lub zamknij
+
+already_running_title = Peek
+already_running_msg = Peek jest już uruchomiony w tle (zasobnik systemowy).
+already_running_capture = Zrób zrzut
+already_running_settings = Otwórz ustawienia

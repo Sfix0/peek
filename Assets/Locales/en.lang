@@ -141,3 +141,8 @@ set_about_tip_az_k = Ctrl+A / Ctrl+Z
 set_about_tip_az_v = Select all / Undo last annotation
 set_about_tip_esc_k = Shift+Enter / Esc
 set_about_tip_esc_v = New line in text / Cancel or close
+
+already_running_title = Peek
+already_running_msg = Peek is already running in the background (system tray).
+already_running_capture = Take Screenshot
+already_running_settings = Open Settings

@@ -132,3 +132,8 @@ set_about_tip_az_k = Ctrl+A / Ctrl+Z
 set_about_tip_az_v = Tout sélectionner / Annuler la dernière annotation
 set_about_tip_esc_k = Maj+Entrée / Échap
 set_about_tip_esc_v = Nouvelle ligne dans le texte / Annuler ou fermer
+
+already_running_title = Peek
+already_running_msg = Peek est déjà en cours d'exécution en arrière-plan (zone de notification).
+already_running_capture = Prendre une capture
+already_running_settings = Ouvrir les paramètres

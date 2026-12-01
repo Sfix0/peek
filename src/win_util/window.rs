@@ -1,8 +1,15 @@
 use std::mem::size_of;
-use windows::core::{BOOL, PCWSTR};
+use windows::core::{BOOL, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::Graphics::Gdi::{
+    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
+};
+use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+use windows::Win32::System::Threading::{
+    AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, SetFocus, VK_CONTROL, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -662,4 +669,158 @@ pub fn set_thread_windows_titlebar_dark(dark: bool) {
             LPARAM(if dark { 1 } else { 0 }),
         );
     }
+}
+
+/// Attach to the parent console process so stdout/stderr work in `windows_subsystem = "windows"`.
+pub fn attach_parent_console() {
+    unsafe {
+        let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
+/// Return the currently focused foreground window, if any.
+pub fn get_foreground_window_hwnd() -> Option<HWND> {
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.0.is_null() {
+            None
+        } else {
+            Some(hwnd)
+        }
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct MonitorInfo {
+    pub index: usize,
+    pub name: String,
+    pub rect: [i32; 4], // [left, top, right, bottom]
+    pub width: i32,
+    pub height: i32,
+    pub is_primary: bool,
+}
+
+unsafe extern "system" fn enum_monitors_proc(
+    hmonitor: HMONITOR,
+    _hdc: HDC,
+    _rect: *mut RECT,
+    lparam: LPARAM,
+) -> BOOL {
+    unsafe {
+        let list = &mut *(lparam.0 as *mut Vec<MonitorInfo>);
+        let mut mi = MONITORINFOEXW::default();
+        mi.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+
+        if GetMonitorInfoW(hmonitor, &mut mi as *mut MONITORINFOEXW as *mut MONITORINFO).as_bool() {
+            let r = mi.monitorInfo.rcMonitor;
+            let name_len = mi
+                .szDevice
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(mi.szDevice.len());
+            let name = String::from_utf16_lossy(&mi.szDevice[..name_len]);
+            let is_primary = (mi.monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0;
+            let index = list.len();
+            list.push(MonitorInfo {
+                index,
+                name,
+                rect: [r.left, r.top, r.right, r.bottom],
+                width: r.right - r.left,
+                height: r.bottom - r.top,
+                is_primary,
+            });
+        }
+        BOOL(1)
+    }
+}
+
+/// Enumerate all connected display monitors.
+pub fn get_monitors() -> Vec<MonitorInfo> {
+    let mut list: Vec<MonitorInfo> = Vec::new();
+    unsafe {
+        let lparam = &mut list as *mut Vec<MonitorInfo> as isize;
+        let _ = EnumDisplayMonitors(None, None, Some(enum_monitors_proc), LPARAM(lparam));
+    }
+    list
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct WindowDetails {
+    pub hwnd: isize,
+    pub hwnd_hex: String,
+    pub pid: u32,
+    pub process_name: String,
+    pub title: String,
+    pub rect: [i32; 4],
+    pub is_occluded: bool,
+}
+
+fn get_window_title(hwnd: HWND) -> String {
+    unsafe {
+        let len = GetWindowTextLengthW(hwnd);
+        if len <= 0 {
+            return String::new();
+        }
+        let mut buf = vec![0u16; (len + 1) as usize];
+        let copied = GetWindowTextW(hwnd, &mut buf);
+        if copied > 0 {
+            String::from_utf16_lossy(&buf[..copied as usize])
+        } else {
+            String::new()
+        }
+    }
+}
+
+fn get_process_name(pid: u32) -> String {
+    if pid == 0 {
+        return String::new();
+    }
+    unsafe {
+        let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return String::new();
+        };
+        let mut buf = vec![0u16; 1024];
+        let mut size = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(
+            handle,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut size,
+        )
+        .is_ok();
+        let _ = CloseHandle(handle);
+
+        if ok && size > 0 {
+            let full = String::from_utf16_lossy(&buf[..size as usize]);
+            std::path::Path::new(&full)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or(full)
+        } else {
+            String::new()
+        }
+    }
+}
+
+/// Enumerate visible top-level windows with metadata (title, PID, process name, occlusion).
+pub fn get_window_details_list() -> Vec<WindowDetails> {
+    get_visible_windows(None)
+        .into_iter()
+        .map(|w| {
+            let mut pid: u32 = 0;
+            unsafe {
+                let _ = GetWindowThreadProcessId(w.hwnd, Some(&mut pid));
+            }
+            let hwnd_val = w.hwnd.0 as isize;
+            WindowDetails {
+                hwnd: hwnd_val,
+                hwnd_hex: format!("0x{:X}", hwnd_val as usize),
+                pid,
+                process_name: get_process_name(pid),
+                title: get_window_title(w.hwnd),
+                rect: w.rect,
+                is_occluded: w.is_occluded,
+            }
+        })
+        .collect()
 }

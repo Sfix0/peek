@@ -132,3 +132,8 @@ set_about_tip_az_k = Strg+A / Strg+Z
 set_about_tip_az_v = Alles auswählen / Letzte Anmerkung rückgängig
 set_about_tip_esc_k = Umschalt+Enter / Esc
 set_about_tip_esc_v = Neue Zeile im Text / Abbrechen oder schließen
+
+already_running_title = Peek
+already_running_msg = Peek läuft bereits im Hintergrund (Systemtray).
+already_running_capture = Screenshot aufnehmen
+already_running_settings = Einstellungen öffnen
