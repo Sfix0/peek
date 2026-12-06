@@ -1,4 +1,5 @@
 use crate::config::Config;
+use crate::grid::{auto_grid_step, render_grid_canvas};
 use crate::win_util::{
     self, capture_desktop, capture_window_direct, format_numbered_filename,
     format_timestamp_filename, get_foreground_window_hwnd, get_monitors, get_window_details_list,
@@ -22,6 +23,12 @@ enum ShotTarget {
     Region { x: i32, y: i32, w: u32, h: u32 },
 }
 
+#[derive(Debug, Clone, Copy)]
+enum GridMode {
+    Auto,
+    Fixed(u32),
+}
+
 #[derive(Debug)]
 struct ShotOptions {
     target: Option<ShotTarget>,
@@ -31,6 +38,21 @@ struct ShotOptions {
     quality: Option<u8>,
     delay_secs: Option<f64>,
     cursor: Option<bool>,
+    grid: Option<GridMode>,
+    json: bool,
+}
+
+#[derive(serde::Serialize)]
+struct ShotResult {
+    path: Option<String>,
+    width: u32,
+    height: u32,
+    canvas_width: u32,
+    canvas_height: u32,
+    origin: [i32; 2],
+    grid_step: Option<u32>,
+    format: Option<String>,
+    clipboard: bool,
 }
 
 /// Entry point for CLI commands. Returns `Some(exit_code)` if handled,
@@ -102,11 +124,13 @@ SHOT OPTIONS:
   --quality <10-100>            JPEG quality (overrides config)
   --delay <SECONDS>             Wait before capturing (e.g. 3 or 1.5)
   --cursor / --no-cursor        Include or exclude the mouse cursor
+  --grid [STEP]                 Overlay coordinate ruler canvas & grid (auto step if omitted)
+  --json                        Output shot metadata as JSON
 
 EXAMPLES:
   peek.exe windows --json
   peek.exe shot --active --clip
-  peek.exe shot --window \"Chrome\" --out chrome.png
+  peek.exe shot --window \"Chrome\" --grid --json --out chrome.png
   peek.exe shot --monitor 0 --delay 2 --out desktop.jpg",
         env!("CARGO_PKG_VERSION")
     );
@@ -219,13 +243,25 @@ fn cmd_shot(args: &[String]) -> i32 {
     let include_cursor = opts.cursor.unwrap_or(config.capture_cursor);
     let target = opts.target.as_ref().cloned().unwrap_or(ShotTarget::Screen);
 
-    let image = match capture_target(&target, include_cursor) {
-        Ok(img) => img,
+    let (mut image, origin) = match capture_target(&target, include_cursor) {
+        Ok(res) => res,
         Err(msg) => {
             eprintln!("Capture failed: {msg}");
             return 1;
         }
     };
+
+    let orig_w = image.width();
+    let orig_h = image.height();
+
+    let resolved_grid_step = opts.grid.map(|mode| match mode {
+        GridMode::Auto => auto_grid_step(orig_w, orig_h),
+        GridMode::Fixed(step) => step,
+    });
+
+    if let Some(step) = resolved_grid_step {
+        image = render_grid_canvas(&image, step, (origin[0], origin[1]));
+    }
 
     if opts.clipboard {
         let img_data = ImageData {
@@ -237,8 +273,16 @@ fn cmd_shot(args: &[String]) -> i32 {
             eprintln!("Failed to copy to clipboard: {e}");
             return 1;
         }
-        println!("Copied to clipboard ({}x{})", image.width(), image.height());
+        if !opts.json {
+            println!(
+                "Copied to clipboard ({}x{} at {},{})",
+                orig_w, orig_h, origin[0], origin[1]
+            );
+        }
     }
+
+    let mut saved_path: Option<String> = None;
+    let mut saved_format: Option<String> = None;
 
     // Save to file if --out is given, or if --clip was not requested.
     if opts.out_path.is_some() || !opts.clipboard {
@@ -275,7 +319,39 @@ fn cmd_shot(args: &[String]) -> i32 {
             eprintln!("Failed to save '{}': {e}", out_path.display());
             return 1;
         }
-        println!("Saved: {}", out_path.display());
+        saved_path = Some(out_path.display().to_string());
+        saved_format = Some(ext.to_string());
+        if !opts.json {
+            println!(
+                "Saved: {} ({}x{} at {},{})",
+                out_path.display(),
+                orig_w,
+                orig_h,
+                origin[0],
+                origin[1]
+            );
+        }
+    }
+
+    if opts.json {
+        let result = ShotResult {
+            path: saved_path,
+            width: orig_w,
+            height: orig_h,
+            canvas_width: image.width(),
+            canvas_height: image.height(),
+            origin,
+            grid_step: resolved_grid_step,
+            format: saved_format,
+            clipboard: opts.clipboard,
+        };
+        match serde_json::to_string_pretty(&result) {
+            Ok(s) => println!("{s}"),
+            Err(e) => {
+                eprintln!("Failed to serialize shot result: {e}");
+                return 1;
+            }
+        }
     }
 
     0
@@ -290,6 +366,8 @@ fn parse_shot_args(args: &[String]) -> Result<Option<ShotOptions>, String> {
         quality: None,
         delay_secs: None,
         cursor: None,
+        grid: None,
+        json: false,
     };
 
     let mut set_target = |t: ShotTarget| -> Result<(), String> {
@@ -377,6 +455,22 @@ fn parse_shot_args(args: &[String]) -> Result<Option<ShotOptions>, String> {
             }
             "--cursor" => opts.cursor = Some(true),
             "--no-cursor" => opts.cursor = Some(false),
+            "--json" => opts.json = true,
+            "--grid" => {
+                if let Some(next) = args.get(i + 1) {
+                    if !next.starts_with('-') {
+                        if let Ok(step) = next.parse::<u32>() {
+                            if step < 10 {
+                                return Err("Grid step must be at least 10 pixels".to_string());
+                            }
+                            opts.grid = Some(GridMode::Fixed(step));
+                            i += 2;
+                            continue;
+                        }
+                    }
+                }
+                opts.grid = Some(GridMode::Auto);
+            }
             other => return Err(format!("Unknown option: '{other}'")),
         }
         i += 1;
@@ -385,12 +479,12 @@ fn parse_shot_args(args: &[String]) -> Result<Option<ShotOptions>, String> {
     Ok(Some(opts))
 }
 
-fn capture_target(target: &ShotTarget, include_cursor: bool) -> Result<RgbaImage, String> {
+fn capture_target(target: &ShotTarget, include_cursor: bool) -> Result<(RgbaImage, [i32; 2]), String> {
     match target {
         ShotTarget::Screen => {
-            let (img, _, _, _, _) =
+            let (img, vx, vy, _, _) =
                 capture_desktop(include_cursor).ok_or("Failed to capture desktop")?;
-            Ok(img)
+            Ok((img, [vx, vy]))
         }
         ShotTarget::Monitor(idx) => {
             let monitors = get_monitors();
@@ -399,7 +493,7 @@ fn capture_target(target: &ShotTarget, include_cursor: bool) -> Result<RgbaImage
                 .ok_or_else(|| format!("Monitor index {idx} not found (available: {})", monitors.len()))?;
             let (desktop, vx, vy, _, _) =
                 capture_desktop(include_cursor).ok_or("Failed to capture desktop")?;
-            crop_virtual_rect(
+            let img = crop_virtual_rect(
                 &desktop,
                 vx,
                 vy,
@@ -407,24 +501,26 @@ fn capture_target(target: &ShotTarget, include_cursor: bool) -> Result<RgbaImage
                 mon.rect[1],
                 mon.width.max(1) as u32,
                 mon.height.max(1) as u32,
-            )
+            )?;
+            Ok((img, [mon.rect[0], mon.rect[1]]))
         }
         ShotTarget::Region { x, y, w, h } => {
             let (desktop, vx, vy, _, _) =
                 capture_desktop(include_cursor).ok_or("Failed to capture desktop")?;
-            crop_virtual_rect(&desktop, vx, vy, *x, *y, *w, *h)
+            let img = crop_virtual_rect(&desktop, vx, vy, *x, *y, *w, *h)?;
+            Ok((img, [*x, *y]))
         }
         ShotTarget::Active => {
             let hwnd = get_foreground_window_hwnd().ok_or("No active foreground window found")?;
-            let (img, _) = capture_window_direct(hwnd)
+            let (img, rect) = capture_window_direct(hwnd)
                 .ok_or("Failed to capture active window directly")?;
-            Ok(img)
+            Ok((img, [rect[0], rect[1]]))
         }
         ShotTarget::Hwnd(id) => {
             let hwnd = HWND(*id as *mut core::ffi::c_void);
-            let (img, _) = capture_window_direct(hwnd)
+            let (img, rect) = capture_window_direct(hwnd)
                 .ok_or_else(|| format!("Failed to capture window HWND 0x{:X}", *id as usize))?;
-            Ok(img)
+            Ok((img, [rect[0], rect[1]]))
         }
         ShotTarget::WindowQuery(query) => {
             let q = query.to_ascii_lowercase();
@@ -435,18 +531,18 @@ fn capture_target(target: &ShotTarget, include_cursor: bool) -> Result<RgbaImage
             })
             .ok_or_else(|| format!("No visible window matching '{query}'"))?;
             let hwnd = HWND(matched.hwnd as *mut core::ffi::c_void);
-            let (img, _) = capture_window_direct(hwnd)
+            let (img, rect) = capture_window_direct(hwnd)
                 .ok_or_else(|| format!("Failed to capture window '{}'", matched.title))?;
-            Ok(img)
+            Ok((img, [rect[0], rect[1]]))
         }
         ShotTarget::Pid(pid) => {
             let windows = get_window_details_list();
             let matched = find_window(&windows, |w| w.pid == *pid)
                 .ok_or_else(|| format!("No visible window for PID {pid}"))?;
             let hwnd = HWND(matched.hwnd as *mut core::ffi::c_void);
-            let (img, _) = capture_window_direct(hwnd)
+            let (img, rect) = capture_window_direct(hwnd)
                 .ok_or_else(|| format!("Failed to capture window for PID {pid}"))?;
-            Ok(img)
+            Ok((img, [rect[0], rect[1]]))
         }
     }
 }

@@ -66,7 +66,7 @@ peek.exe --settings   # Open settings window directly (-s)
 peek.exe --help       # Show CLI help
 peek.exe windows      # List visible windows (--json supported)
 peek.exe monitors     # List connected monitors (--json supported)
-peek.exe shot         # Take a headless screenshot (use --screen, --active, --window, --hwnd, --monitor, --region, --out, --clip, --delay)
+peek.exe shot         # Take a headless screenshot (use --screen, --active, --window, --hwnd, --monitor, --region, --out, --clip, --delay, --grid [STEP], --json)
 ```
 
 > **Note (Windows CLI output):** Because `peek.exe` is built with `windows_subsystem = "windows"` (no console window), `cmd` and PowerShell do not wait on plain `>` redirection (`peek.exe windows > out.txt`). Use a pipe (`.\peek.exe windows | Out-File out.txt` / `.\peek.exe windows | Out-String`) or `Start-Process -Wait -RedirectStandardOutput` when capturing output.
@@ -86,6 +86,7 @@ peek/
 │   ├── settings/     # Settings UI (Dark / Light / System themes)
 │   ├── win_util/     # Win32 window capture, DWM bounds, dialogs & hotkeys
 │   ├── config.rs     # TOML configuration
+│   ├── grid.rs       # Coordinate ruler canvas & grid overlay
 │   ├── icon.rs       # Procedural tray & window icon
 │   ├── tray.rs       # System tray integration
 │   └── main.rs       # Entry point & daemon loop

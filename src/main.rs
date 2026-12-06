@@ -2,6 +2,7 @@
 
 mod cli;
 mod config;
+mod grid;
 mod i18n;
 mod icon;
 mod overlay;
