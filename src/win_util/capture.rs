@@ -1,7 +1,10 @@
 use image::RgbaImage;
 use std::mem::size_of;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 use windows::core::BOOL;
 use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -135,6 +138,85 @@ unsafe fn draw_cursor(hdc_mem: HDC, virtual_x: i32, virtual_y: i32) {
             None,
             DI_NORMAL,
         );
+    }
+}
+
+/// A window capture together with the state changes Peek had to make.
+pub struct CapturedWindow {
+    pub image: RgbaImage,
+    pub rect: [i32; 4],
+    /// The window was minimized before the capture.
+    pub was_minimized: bool,
+    /// Peek temporarily restored the window to capture it.
+    pub restored: bool,
+}
+
+/// Capture a window, optionally restoring it from the minimized state first.
+///
+/// Restoring uses `SW_SHOWNOACTIVATE`, so the window becomes drawable without
+/// stealing focus. After the capture the window is minimized again and the
+/// previous foreground window is re-activated if anything took focus.
+pub fn capture_window_with_restore(
+    hwnd: HWND,
+    allow_restore: bool,
+    settle: Duration,
+) -> Option<CapturedWindow> {
+    unsafe {
+        let was_minimized = IsIconic(hwnd).as_bool();
+
+        if !was_minimized {
+            return capture_window_direct(hwnd).map(|(image, rect)| CapturedWindow {
+                image,
+                rect,
+                was_minimized: false,
+                restored: false,
+            });
+        }
+
+        if !allow_restore {
+            return None;
+        }
+
+        let foreground_before = GetForegroundWindow();
+
+        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        if IsIconic(hwnd).as_bool() {
+            return None;
+        }
+
+        // Give DWM/compositor a moment to produce the restored frame.
+        let _ = DwmFlush();
+        sleep(Duration::from_millis(50));
+
+        let deadline = Instant::now() + settle;
+        let mut captured = None;
+        loop {
+            let _ = DwmFlush();
+            if let Some(res) = capture_window_direct(hwnd) {
+                captured = Some(res);
+                break;
+            }
+
+            let now = Instant::now();
+            if now >= deadline {
+                break;
+            }
+            sleep(Duration::from_millis(50).min(deadline.saturating_duration_since(now)));
+        }
+
+        let _ = ShowWindow(hwnd, SW_MINIMIZE);
+
+        let foreground_after = GetForegroundWindow();
+        if foreground_after != foreground_before && !foreground_before.is_invalid() {
+            let _ = SetForegroundWindow(foreground_before);
+        }
+
+        captured.map(|(image, rect)| CapturedWindow {
+            image,
+            rect,
+            was_minimized: true,
+            restored: true,
+        })
     }
 }
 

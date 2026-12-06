@@ -1,8 +1,9 @@
 use crate::config::Config;
 use crate::grid::{auto_grid_step, render_grid_canvas};
 use crate::win_util::{
-    self, capture_desktop, capture_window_direct, format_numbered_filename,
-    format_timestamp_filename, get_foreground_window_hwnd, get_monitors, get_window_details_list,
+    self, capture_desktop, capture_window_with_restore, format_numbered_filename,
+    format_timestamp_filename, get_foreground_window_hwnd, get_monitors,
+    get_window_details_list, get_window_details_list_including_minimized, is_window_minimized,
     WindowDetails,
 };
 use arboard::{Clipboard, ImageData};
@@ -39,6 +40,8 @@ struct ShotOptions {
     delay_secs: Option<f64>,
     cursor: Option<bool>,
     grid: Option<GridMode>,
+    restore: Option<bool>,
+    settle_ms: Option<u64>,
     json: bool,
 }
 
@@ -53,6 +56,15 @@ struct ShotResult {
     grid_step: Option<u32>,
     format: Option<String>,
     clipboard: bool,
+    was_minimized: bool,
+    restored: bool,
+}
+
+struct CaptureOutcome {
+    image: RgbaImage,
+    origin: [i32; 2],
+    was_minimized: bool,
+    restored: bool,
 }
 
 /// Entry point for CLI commands. Returns `Some(exit_code)` if handled,
@@ -125,12 +137,15 @@ SHOT OPTIONS:
   --delay <SECONDS>             Wait before capturing (e.g. 3 or 1.5)
   --cursor / --no-cursor        Include or exclude the mouse cursor
   --grid [STEP]                 Overlay coordinate ruler canvas & grid (auto step if omitted)
+  --restore / --no-restore      Temporarily un-minimize the target window for the capture
+  --settle <MS>                 Max wait for a restored window to repaint (default: 250)
   --json                        Output shot metadata as JSON
 
 EXAMPLES:
   peek.exe windows --json
   peek.exe shot --active --clip
   peek.exe shot --window \"Chrome\" --grid --json --out chrome.png
+  peek.exe shot --window \"Chrome\" --restore --json --out chrome.png
   peek.exe shot --monitor 0 --delay 2 --out desktop.jpg",
         env!("CARGO_PKG_VERSION")
     );
@@ -241,15 +256,21 @@ fn cmd_shot(args: &[String]) -> i32 {
 
     let config = Config::load();
     let include_cursor = opts.cursor.unwrap_or(config.capture_cursor);
+    let restore = opts.restore.unwrap_or(config.restore_minimized);
+    let settle = Duration::from_millis(opts.settle_ms.unwrap_or(250));
     let target = opts.target.as_ref().cloned().unwrap_or(ShotTarget::Screen);
 
-    let (mut image, origin) = match capture_target(&target, include_cursor) {
+    let outcome = match capture_target(&target, include_cursor, restore, settle) {
         Ok(res) => res,
         Err(msg) => {
             eprintln!("Capture failed: {msg}");
             return 1;
         }
     };
+    let mut image = outcome.image;
+    let origin = outcome.origin;
+    let was_minimized = outcome.was_minimized;
+    let restored = outcome.restored;
 
     let orig_w = image.width();
     let orig_h = image.height();
@@ -344,6 +365,8 @@ fn cmd_shot(args: &[String]) -> i32 {
             grid_step: resolved_grid_step,
             format: saved_format,
             clipboard: opts.clipboard,
+            was_minimized,
+            restored,
         };
         match serde_json::to_string_pretty(&result) {
             Ok(s) => println!("{s}"),
@@ -367,6 +390,8 @@ fn parse_shot_args(args: &[String]) -> Result<Option<ShotOptions>, String> {
         delay_secs: None,
         cursor: None,
         grid: None,
+        restore: None,
+        settle_ms: None,
         json: false,
     };
 
@@ -455,6 +480,18 @@ fn parse_shot_args(args: &[String]) -> Result<Option<ShotOptions>, String> {
             }
             "--cursor" => opts.cursor = Some(true),
             "--no-cursor" => opts.cursor = Some(false),
+            "--restore" => opts.restore = Some(true),
+            "--no-restore" => opts.restore = Some(false),
+            "--settle" => {
+                let val = next_val(&mut i, "--settle")?;
+                let ms: u64 = val
+                    .parse()
+                    .map_err(|_| format!("Invalid settle milliseconds: '{val}'"))?;
+                if ms > 10_000 {
+                    return Err("Settle time cannot exceed 10000 ms".to_string());
+                }
+                opts.settle_ms = Some(ms);
+            }
             "--json" => opts.json = true,
             "--grid" => {
                 if let Some(next) = args.get(i + 1) {
@@ -479,12 +516,22 @@ fn parse_shot_args(args: &[String]) -> Result<Option<ShotOptions>, String> {
     Ok(Some(opts))
 }
 
-fn capture_target(target: &ShotTarget, include_cursor: bool) -> Result<(RgbaImage, [i32; 2]), String> {
+fn capture_target(
+    target: &ShotTarget,
+    include_cursor: bool,
+    restore: bool,
+    settle: Duration,
+) -> Result<CaptureOutcome, String> {
     match target {
         ShotTarget::Screen => {
             let (img, vx, vy, _, _) =
                 capture_desktop(include_cursor).ok_or("Failed to capture desktop")?;
-            Ok((img, [vx, vy]))
+            Ok(CaptureOutcome {
+                image: img,
+                origin: [vx, vy],
+                was_minimized: false,
+                restored: false,
+            })
         }
         ShotTarget::Monitor(idx) => {
             let monitors = get_monitors();
@@ -502,49 +549,93 @@ fn capture_target(target: &ShotTarget, include_cursor: bool) -> Result<(RgbaImag
                 mon.width.max(1) as u32,
                 mon.height.max(1) as u32,
             )?;
-            Ok((img, [mon.rect[0], mon.rect[1]]))
+            Ok(CaptureOutcome {
+                image: img,
+                origin: [mon.rect[0], mon.rect[1]],
+                was_minimized: false,
+                restored: false,
+            })
         }
         ShotTarget::Region { x, y, w, h } => {
             let (desktop, vx, vy, _, _) =
                 capture_desktop(include_cursor).ok_or("Failed to capture desktop")?;
             let img = crop_virtual_rect(&desktop, vx, vy, *x, *y, *w, *h)?;
-            Ok((img, [*x, *y]))
+            Ok(CaptureOutcome {
+                image: img,
+                origin: [*x, *y],
+                was_minimized: false,
+                restored: false,
+            })
         }
         ShotTarget::Active => {
             let hwnd = get_foreground_window_hwnd().ok_or("No active foreground window found")?;
-            let (img, rect) = capture_window_direct(hwnd)
-                .ok_or("Failed to capture active window directly")?;
-            Ok((img, [rect[0], rect[1]]))
+            capture_hwnd(hwnd, "Active window", restore, settle)
         }
         ShotTarget::Hwnd(id) => {
             let hwnd = HWND(*id as *mut core::ffi::c_void);
-            let (img, rect) = capture_window_direct(hwnd)
-                .ok_or_else(|| format!("Failed to capture window HWND 0x{:X}", *id as usize))?;
-            Ok((img, [rect[0], rect[1]]))
+            capture_hwnd(
+                hwnd,
+                &format!("Window HWND 0x{:X}", *id as usize),
+                restore,
+                settle,
+            )
         }
         ShotTarget::WindowQuery(query) => {
             let q = query.to_ascii_lowercase();
-            let windows = get_window_details_list();
+            let windows = get_window_details_list_including_minimized();
             let matched = find_window(&windows, |w| {
                 w.title.to_ascii_lowercase().contains(&q)
                     || w.process_name.to_ascii_lowercase().contains(&q)
             })
-            .ok_or_else(|| format!("No visible window matching '{query}'"))?;
+            .ok_or_else(|| format!("No window matching '{query}'"))?;
             let hwnd = HWND(matched.hwnd as *mut core::ffi::c_void);
-            let (img, rect) = capture_window_direct(hwnd)
-                .ok_or_else(|| format!("Failed to capture window '{}'", matched.title))?;
-            Ok((img, [rect[0], rect[1]]))
+            capture_hwnd(
+                hwnd,
+                &format!("Window '{}'", matched.title),
+                restore,
+                settle,
+            )
         }
         ShotTarget::Pid(pid) => {
-            let windows = get_window_details_list();
+            let windows = get_window_details_list_including_minimized();
             let matched = find_window(&windows, |w| w.pid == *pid)
-                .ok_or_else(|| format!("No visible window for PID {pid}"))?;
+                .ok_or_else(|| format!("No window for PID {pid}"))?;
             let hwnd = HWND(matched.hwnd as *mut core::ffi::c_void);
-            let (img, rect) = capture_window_direct(hwnd)
-                .ok_or_else(|| format!("Failed to capture window for PID {pid}"))?;
-            Ok((img, [rect[0], rect[1]]))
+            capture_hwnd(
+                hwnd,
+                &format!("Window '{}' (PID {pid})", matched.title),
+                restore,
+                settle,
+            )
         }
     }
+}
+
+/// Capture a window, returning a clear error when it is minimized and
+/// restoring was not explicitly requested.
+fn capture_hwnd(
+    hwnd: HWND,
+    label: &str,
+    restore: bool,
+    settle: Duration,
+) -> Result<CaptureOutcome, String> {
+    if is_window_minimized(hwnd) && !restore {
+        return Err(format!(
+            "{label} is minimized. Re-run with --restore to capture it \
+             (it will be minimized again afterwards)."
+        ));
+    }
+
+    let captured = capture_window_with_restore(hwnd, restore, settle).ok_or_else(|| {
+        format!("Failed to capture {label} (it may be hidden or on another virtual desktop)")
+    })?;
+
+    Ok(CaptureOutcome {
+        image: captured.image,
+        origin: [captured.rect[0], captured.rect[1]],
+        was_minimized: captured.was_minimized,
+        restored: captured.restored,
+    })
 }
 
 fn find_window<'a, F>(windows: &'a [WindowDetails], predicate: F) -> Option<&'a WindowDetails>
@@ -660,5 +751,39 @@ fn truncate_str(s: &str, max_chars: usize) -> String {
         let mut out: String = s.chars().take(max_chars.saturating_sub(1)).collect();
         out.push('…');
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Option<ShotOptions>, String> {
+        let owned: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        parse_shot_args(&owned)
+    }
+
+    #[test]
+    fn parse_restore_and_settle() {
+        let opts = parse(&["--hwnd", "0x1234", "--restore", "--settle", "300"])
+            .unwrap()
+            .unwrap();
+        assert!(matches!(opts.target, Some(ShotTarget::Hwnd(0x1234))));
+        assert_eq!(opts.restore, Some(true));
+        assert_eq!(opts.settle_ms, Some(300));
+    }
+
+    #[test]
+    fn parse_no_restore_overrides_config() {
+        let opts = parse(&["--window", "Chrome", "--no-restore"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(opts.restore, Some(false));
+        assert!(opts.settle_ms.is_none());
+    }
+
+    #[test]
+    fn reject_excessive_settle() {
+        assert!(parse(&["--settle", "10001"]).is_err());
     }
 }

@@ -208,6 +208,7 @@ mod tests {
             hwnd: HWND(std::ptr::null_mut()),
             rect,
             is_occluded: true,
+            is_minimized: false,
         }
     }
 

@@ -29,6 +29,9 @@ pub struct Config {
     /// Whether to include the mouse cursor in captures
     #[serde(default)]
     pub capture_cursor: bool,
+    /// Temporarily restore minimized windows when the CLI targets them
+    #[serde(default)]
+    pub restore_minimized: bool,
     /// Whether to automatically copy to clipboard on double click or selection
     pub auto_copy_on_double_click: bool,
     /// UI theme: "dark", "light", or "system"
@@ -79,6 +82,7 @@ impl Default for Config {
             filename_prefix: "peek".to_string(),
             filename_format: "timestamp".to_string(),
             capture_cursor: false,
+            restore_minimized: false,
             auto_copy_on_double_click: false,
             theme: "dark".to_string(),
             language: "system".to_string(),

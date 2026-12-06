@@ -66,8 +66,10 @@ peek.exe --settings   # Open settings window directly (-s)
 peek.exe --help       # Show CLI help
 peek.exe windows      # List visible windows (--json supported)
 peek.exe monitors     # List connected monitors (--json supported)
-peek.exe shot         # Take a headless screenshot (use --screen, --active, --window, --hwnd, --monitor, --region, --out, --clip, --delay, --grid [STEP], --json)
+peek.exe shot         # Take a headless screenshot (use --screen, --active, --window, --hwnd, --monitor, --region, --out, --clip, --delay, --grid [STEP], --restore, --settle <MS>, --json)
 ```
+
+> **Minimized windows:** when `--window`, `--pid` or `--hwnd` points at a minimized window, Peek refuses unless `--restore` is passed. With `--restore` it momentarily shows the window **without stealing focus**, captures it, then minimizes it again. Use `--settle <MS>` (default `250`) to tune how long it waits for a repaint.
 
 > **Note (Windows CLI output):** Because `peek.exe` is built with `windows_subsystem = "windows"` (no console window), `cmd` and PowerShell do not wait on plain `>` redirection (`peek.exe windows > out.txt`). Use a pipe (`.\peek.exe windows | Out-File out.txt` / `.\peek.exe windows | Out-String`) or `Start-Process -Wait -RedirectStandardOutput` when capturing output.
 

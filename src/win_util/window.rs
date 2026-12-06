@@ -512,6 +512,7 @@ pub struct WindowInfo {
     pub hwnd: HWND,
     pub rect: [i32; 4], // [left, top, right, bottom]
     pub is_occluded: bool,
+    pub is_minimized: bool,
 }
 
 impl WindowInfo {
@@ -522,18 +523,36 @@ impl WindowInfo {
 
 /// Enumerate visible top-level windows in Z-order and calculate occlusion.
 pub fn get_visible_windows(our_hwnd: Option<HWND>) -> Vec<WindowInfo> {
-    let mut windows_list: Vec<WindowInfo> = Vec::new();
+    get_windows(our_hwnd, false)
+}
+
+/// Enumerate visible top-level windows, optionally including minimized ones.
+///
+/// Minimized windows are not drawn on screen, so they never count as occluders
+/// and are always reported as occluded themselves.
+pub fn get_windows(our_hwnd: Option<HWND>, include_minimized: bool) -> Vec<WindowInfo> {
+    let mut ctx = EnumWindowsCtx {
+        list: Vec::new(),
+        include_minimized,
+    };
 
     unsafe {
-        let lparam = &mut windows_list as *mut Vec<WindowInfo> as isize;
+        let lparam = &mut ctx as *mut EnumWindowsCtx as isize;
         let _ = EnumWindows(Some(enum_windows_proc), LPARAM(lparam));
     }
+
+    let mut windows_list = ctx.list;
 
     if let Some(own) = our_hwnd {
         windows_list.retain(|w| w.hwnd != own);
     }
 
     for i in 0..windows_list.len() {
+        if windows_list[i].is_minimized {
+            windows_list[i].is_occluded = true;
+            continue;
+        }
+
         let (rect_i_left, rect_i_top, rect_i_right, rect_i_bottom) = (
             windows_list[i].rect[0],
             windows_list[i].rect[1],
@@ -543,6 +562,10 @@ pub fn get_visible_windows(our_hwnd: Option<HWND>) -> Vec<WindowInfo> {
 
         let mut occluded = false;
         for j in 0..i {
+            if windows_list[j].is_minimized {
+                continue;
+            }
+
             let (rect_j_left, rect_j_top, rect_j_right, rect_j_bottom) = (
                 windows_list[j].rect[0],
                 windows_list[j].rect[1],
@@ -566,13 +589,20 @@ pub fn get_visible_windows(our_hwnd: Option<HWND>) -> Vec<WindowInfo> {
     windows_list
 }
 
+struct EnumWindowsCtx {
+    list: Vec<WindowInfo>,
+    include_minimized: bool,
+}
+
 unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() {
             return BOOL(1);
         }
 
-        if IsIconic(hwnd).as_bool() {
+        let ctx = &mut *(lparam.0 as *mut EnumWindowsCtx);
+        let is_minimized = IsIconic(hwnd).as_bool();
+        if is_minimized && !ctx.include_minimized {
             return BOOL(1);
         }
 
@@ -599,7 +629,21 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
             return BOOL(1);
         }
 
-        let rect = get_window_visual_rect(hwnd);
+        // Minimized windows sit at (-32000, -32000); report their normal
+        // placement rect instead so the metadata stays meaningful.
+        let rect = if is_minimized {
+            let mut placement = WINDOWPLACEMENT {
+                length: size_of::<WINDOWPLACEMENT>() as u32,
+                ..Default::default()
+            };
+            if GetWindowPlacement(hwnd, &mut placement).is_ok() {
+                placement.rcNormalPosition
+            } else {
+                get_window_visual_rect(hwnd)
+            }
+        } else {
+            get_window_visual_rect(hwnd)
+        };
 
         let width = rect.right - rect.left;
         let height = rect.bottom - rect.top;
@@ -608,11 +652,11 @@ unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL 
             return BOOL(1);
         }
 
-        let list = &mut *(lparam.0 as *mut Vec<WindowInfo>);
-        list.push(WindowInfo {
+        ctx.list.push(WindowInfo {
             hwnd,
             rect: [rect.left, rect.top, rect.right, rect.bottom],
             is_occluded: false,
+            is_minimized,
         });
 
         BOOL(1)
@@ -688,6 +732,11 @@ pub fn get_foreground_window_hwnd() -> Option<HWND> {
             Some(hwnd)
         }
     }
+}
+
+/// Return true when the window is minimized (iconic).
+pub fn is_window_minimized(hwnd: HWND) -> bool {
+    unsafe { IsIconic(hwnd).as_bool() }
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -804,7 +853,16 @@ fn get_process_name(pid: u32) -> String {
 
 /// Enumerate visible top-level windows with metadata (title, PID, process name, occlusion).
 pub fn get_window_details_list() -> Vec<WindowDetails> {
-    get_visible_windows(None)
+    window_details_from(get_visible_windows(None))
+}
+
+/// Like [`get_window_details_list`], but also includes minimized windows.
+pub fn get_window_details_list_including_minimized() -> Vec<WindowDetails> {
+    window_details_from(get_windows(None, true))
+}
+
+fn window_details_from(windows: Vec<WindowInfo>) -> Vec<WindowDetails> {
+    windows
         .into_iter()
         .map(|w| {
             let mut pid: u32 = 0;
