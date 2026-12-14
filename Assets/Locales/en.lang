@@ -57,6 +57,7 @@ set_nav_general = General
 set_nav_capture = Capture
 set_nav_hotkeys = Hotkeys
 set_nav_saving = Saving
+set_nav_guide = Guide & Tips
 set_nav_about = About
 set_version_prefix = Version
 set_reset = Reset
@@ -121,13 +122,30 @@ set_filename_mode_sub = Append date & time or sequential number
 set_filename_mode_date = Date & time
 set_filename_mode_num = Number
 
+# ─── Guide tab ───
+set_guide_sub = Quick start, hotkeys, and CLI reference
+set_guide_cli_title = Command-Line Interface (CLI)
+set_guide_cli_overlay_v = Open screenshot overlay immediately
+set_guide_cli_settings_v = Open settings window
+set_guide_cli_list_v = List visible windows or monitors (with --json)
+set_guide_cli_shot_v = Capture active window directly to clipboard
+set_guide_cli_win_v = Capture window (un-minimizing if needed) with grid
+set_guide_cli_help_v = Show all CLI targets, options, and examples
+
 # ─── About tab ───
-set_about_sub = Application info and quick shortcuts
+set_about_sub = Application info, dependencies, and licenses
 set_about_desc = Fast, lightweight Windows screenshot tool with direct occluded window capture and annotations.
 set_about_repo = GitHub repository
 set_about_author = Author
 set_about_config = Settings file
 set_about_open_folder = Open folder
+set_about_deps_title = Libraries & Licenses
+set_about_deps_icons = Icons
+set_about_deps_ui = UI Framework
+set_about_deps_clipboard = Clipboard
+set_about_deps_image = Image Processing
+set_about_deps_config = Config & Serialization
+set_about_deps_win = Windows API
 set_about_tips_title = Shortcuts & Tips
 set_about_tip_dblclick_k = Double-click
 set_about_tip_dblclick_v = Snap to window (works even if occluded)

@@ -143,16 +143,37 @@ impl ScreenshotOverlay {
         }
     }
 
+    fn text_box_bounds(&self, click_pos: Pos2, font_size: f32) -> (Pos2, f32) {
+        if let Some(sel) = self.selection {
+            let pad = 6.0;
+            let min_w = 100.0_f32.min((sel.width() - pad * 2.0).max(32.0));
+            let min_h = (font_size * 1.4 + 10.0).min((sel.height() - pad * 2.0).max(20.0));
+            let x = click_pos
+                .x
+                .clamp(sel.left() + pad, (sel.right() - min_w - pad).max(sel.left() + pad));
+            let y = click_pos
+                .y
+                .clamp(sel.top() + pad, (sel.bottom() - min_h - pad).max(sel.top() + pad));
+            let max_w = (sel.right() - x - pad - 12.0).clamp(32.0, 260.0);
+            (Pos2::new(x, y), max_w)
+        } else {
+            (click_pos, 240.0)
+        }
+    }
+
     pub(super) fn commit_pending_text(&mut self) {
         if let Some((pos, text)) = self.pending_text.take() {
             self.pending_text_just_opened = false;
             let trimmed = text.trim_end();
             if !trimmed.is_empty() {
+                let font_size = annotations::text_font_size(self.tool_size);
+                let (clamped_pos, max_width) = self.text_box_bounds(pos, font_size);
                 self.annotations.push(Annotation::Text {
-                    pos,
+                    pos: clamped_pos + Vec2::new(6.0, 4.0),
                     text: trimmed.to_string(),
                     color: self.stroke_color,
-                    font_size: annotations::text_font_size(self.tool_size),
+                    font_size,
+                    max_width,
                 });
             }
         }
@@ -568,7 +589,9 @@ impl eframe::App for ScreenshotOverlay {
                 if sel.contains(pos) {
                     match tool {
                         AnnotationTool::Text => {
-                            self.pending_text = Some((pos, String::new()));
+                            let font_size = annotations::text_font_size(self.tool_size);
+                            let (clamped_pos, _) = self.text_box_bounds(pos, font_size);
+                            self.pending_text = Some((clamped_pos, String::new()));
                             self.pending_text_just_opened = true;
                         }
                         AnnotationTool::Pen => {
@@ -841,21 +864,33 @@ impl eframe::App for ScreenshotOverlay {
 
         if let Some((pos, mut text)) = self.pending_text.take() {
             let font_size = annotations::text_font_size(self.tool_size);
+            let (clamped_pos, max_width) = self.text_box_bounds(pos, font_size);
             let t = crate::i18n::tr_setting(&self.config.language);
             let mut should_commit = false;
             let mut should_cancel = false;
 
             egui::Area::new(egui::Id::new("pending_text_input"))
-                .fixed_pos(pos)
+                .fixed_pos(clamped_pos)
                 .order(egui::Order::Foreground)
                 .show(&ctx, |ui| {
                     let resp = ui.add(
                         egui::TextEdit::multiline(&mut text)
-                            .hint_text(t.ov_text_hint)
+                            .frame(
+                                egui::Frame::NONE
+                                    .fill(Color32::from_black_alpha(75))
+                                    .stroke(Stroke::new(1.2, Color32::from_rgba_unmultiplied(249, 115, 22, 200)))
+                                    .corner_radius(4.0)
+                                    .inner_margin(egui::Margin::symmetric(6, 4)),
+                            )
+                            .background_color(Color32::TRANSPARENT)
+                            .hint_text(
+                                egui::RichText::new(t.ov_text_hint)
+                                    .color(Color32::from_white_alpha(220)),
+                            )
                             .font(egui::FontId::proportional(font_size))
                             .text_color(self.stroke_color)
                             .desired_rows(1)
-                            .desired_width(240.0),
+                            .desired_width(max_width),
                     );
                     if self.pending_text_just_opened {
                         resp.request_focus();
@@ -874,14 +909,15 @@ impl eframe::App for ScreenshotOverlay {
                 let trimmed = text.trim_end();
                 if !trimmed.is_empty() {
                     self.annotations.push(Annotation::Text {
-                        pos,
+                        pos: clamped_pos + Vec2::new(6.0, 4.0),
                         text: trimmed.to_string(),
                         color: self.stroke_color,
                         font_size,
+                        max_width,
                     });
                 }
             } else {
-                self.pending_text = Some((pos, text));
+                self.pending_text = Some((clamped_pos, text));
             }
         }
 

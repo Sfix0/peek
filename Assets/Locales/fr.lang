@@ -48,6 +48,7 @@ set_nav_general = Général
 set_nav_capture = Capture
 set_nav_hotkeys = Raccourcis
 set_nav_saving = Enregistrement
+set_nav_guide = Guide & astuces
 set_nav_about = À propos
 set_version_prefix = Version
 set_reset = Réinitialiser
@@ -112,13 +113,30 @@ set_filename_mode_sub = Ajouter la date et l'heure ou un numéro séquentiel
 set_filename_mode_date = Date et heure
 set_filename_mode_num = Numéro
 
+# ─── Guide tab ───
+set_guide_sub = Démarrage rapide, raccourcis et commandes CLI
+set_guide_cli_title = Interface en ligne de commande (CLI)
+set_guide_cli_overlay_v = Ouvrir immédiatement l'overlay de capture
+set_guide_cli_settings_v = Ouvrir la fenêtre des paramètres
+set_guide_cli_list_v = Lister les fenêtres ou moniteurs visibles (avec --json)
+set_guide_cli_shot_v = Capturer la fenêtre active dans le presse-papiers
+set_guide_cli_win_v = Capturer une fenêtre (même réduite) avec grille
+set_guide_cli_help_v = Afficher toutes les commandes et options CLI
+
 # ─── About tab ───
-set_about_sub = Informations sur l'application et raccourcis rapides
+set_about_sub = Informations sur l'application, bibliothèques et licences
 set_about_desc = Outil de capture d'écran rapide et léger pour Windows avec capture directe des fenêtres masquées et annotations.
 set_about_author = Auteur
 set_about_repo = Dépôt GitHub
 set_about_config = Fichier de configuration
 set_about_open_folder = Ouvrir le dossier
+set_about_deps_title = Bibliothèques et licences
+set_about_deps_icons = Icônes
+set_about_deps_ui = Interface UI
+set_about_deps_clipboard = Presse-papiers
+set_about_deps_image = Traitement d'image
+set_about_deps_config = Configuration et sérialisation
+set_about_deps_win = API Windows
 set_about_tips_title = Raccourcis et astuces
 set_about_tip_dblclick_k = Double-clic
 set_about_tip_dblclick_v = Capturer la fenêtre (fonctionne même si elle est masquée)

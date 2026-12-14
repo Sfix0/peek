@@ -264,12 +264,17 @@ pub fn action_button(
         (galley.size().y + 14.0).max(min_size.y),
     );
 
+    let enabled = ui.is_enabled();
     let (rect, response) = ui.allocate_exact_size(desired, Sense::click());
-    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    let response = if enabled {
+        response.on_hover_cursor(CursorIcon::PointingHand)
+    } else {
+        response
+    };
 
     if ui.is_rect_visible(rect) {
-        let hovered = response.hovered();
-        let pressed = response.is_pointer_button_down_on();
+        let hovered = enabled && response.hovered();
+        let pressed = enabled && response.is_pointer_button_down_on();
         let press_t = ui
             .ctx()
             .animate_bool_with_time(response.id.with("press"), pressed, 0.08);
@@ -277,13 +282,22 @@ pub fn action_button(
 
         let (top_col, bottom_col, stroke, text_col) = match kind {
             ButtonKind::Primary => {
-                let base = if hovered { p.accent_hover } else { p.accent };
-                (
-                    lerp_color(base, Color32::WHITE, 0.14),
-                    lerp_color(base, Color32::BLACK, 0.12),
-                    Stroke::NONE,
-                    Color32::WHITE,
-                )
+                if !enabled {
+                    (
+                        p.bg_control,
+                        p.bg_control,
+                        Stroke::new(1.0, p.border),
+                        p.text_secondary.gamma_multiply(0.55),
+                    )
+                } else {
+                    let base = if hovered { p.accent_hover } else { p.accent };
+                    (
+                        lerp_color(base, Color32::WHITE, 0.14),
+                        lerp_color(base, Color32::BLACK, 0.12),
+                        Stroke::NONE,
+                        Color32::WHITE,
+                    )
+                }
             }
             ButtonKind::Secondary => {
                 let base = if hovered { p.bg_hover } else { p.bg_control };
@@ -794,7 +808,7 @@ pub fn text_field(
 /// Sidebar navigation pill with hover and active states.
 pub fn sidebar_nav_item(
     ui: &mut egui::Ui,
-    icon: egui_material_icons::MaterialIcon,
+    icon: crate::icons::LucideIcon,
     label: &str,
     active: bool,
     p: &ThemePalette,
@@ -829,12 +843,11 @@ pub fn sidebar_nav_item(
             .rect_stroke(rect, radius, stroke, egui::StrokeKind::Inside);
     }
 
-    let styled_icon = if active { icon.filled() } else { icon.outlined() };
     ui.painter().text(
         Pos2::new(rect.left() + 21.0, rect.center().y),
         egui::Align2::CENTER_CENTER,
-        styled_icon.codepoint,
-        egui::FontId::new(17.0, styled_icon.font_family()),
+        icon.0,
+        crate::icons::font_id(17.0),
         icon_col,
     );
     ui.painter().text(

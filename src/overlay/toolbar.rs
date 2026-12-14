@@ -1,11 +1,75 @@
 use super::annotations::{self, AnnotationTool, PALETTE_COLORS, SIZE_PRESETS};
 use super::ScreenshotOverlay;
-use eframe::egui::{self, Color32, Frame, Pos2, Rect, Stroke, Vec2};
-use egui_material_icons::icons::{
-    ICON_BLUR_ON, ICON_BRUSH, ICON_CLOSE, ICON_CONTENT_COPY, ICON_CROP_SQUARE, ICON_EDIT,
-    ICON_NORTH_EAST, ICON_REFRESH, ICON_SAVE, ICON_TITLE, ICON_UNDO,
+use crate::icons::{
+    LucideIcon, ICON_ARROW_DOWN_LEFT, ICON_COPY, ICON_GRID_3X3, ICON_HIGHLIGHTER, ICON_PEN,
+    ICON_REFRESH_CW, ICON_SAVE, ICON_SQUARE, ICON_TYPE, ICON_UNDO_2, ICON_X,
 };
-use egui_material_icons::MaterialIcon;
+use eframe::egui::{self, Color32, CursorIcon, Frame, Pos2, Rect, Sense, Stroke, Vec2};
+
+fn toolbar_icon_btn(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    icon: LucideIcon,
+    tip: &str,
+    active: bool,
+    enabled: bool,
+) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(30.0, 26.0), Sense::click());
+    let resp = if enabled {
+        resp.on_hover_cursor(CursorIcon::PointingHand)
+    } else {
+        resp
+    };
+    let hovered = enabled && resp.hovered();
+
+    let hover_t = ui
+        .ctx()
+        .animate_bool_responsive(egui::Id::new(id_salt).with("hover"), hovered);
+    let active_t = ui
+        .ctx()
+        .animate_bool_responsive(egui::Id::new(id_salt).with("active"), active);
+
+    let bg = if active {
+        if hovered {
+            Color32::from_rgb(251, 132, 46)
+        } else {
+            Color32::from_rgb(249, 115, 22)
+        }
+    } else if hovered {
+        Color32::from_rgb(50, 55, 70)
+    } else {
+        Color32::from_rgb(36, 39, 48)
+    };
+
+    ui.painter().rect_filled(rect, 6.0, bg);
+    if active {
+        ui.painter().rect_stroke(
+            rect,
+            6.0,
+            Stroke::new(1.0, Color32::from_white_alpha(70)),
+            egui::StrokeKind::Inside,
+        );
+    }
+
+    let icon_color = if !enabled {
+        Color32::from_gray(95)
+    } else if active || hovered {
+        Color32::WHITE
+    } else {
+        Color32::from_rgb(220, 224, 232)
+    };
+
+    let size = 16.0 + 2.5 * hover_t.max(active_t);
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        icon.0,
+        crate::icons::font_id(size),
+        icon_color,
+    );
+
+    resp.on_hover_text(tip).clicked() && enabled
+}
 
 impl ScreenshotOverlay {
     /// Minimal Lightshot-like hint shown while nothing is selected.
@@ -109,13 +173,8 @@ impl ScreenshotOverlay {
         let tools_pos = Pos2::new(tools_x, tools_y);
         self.toolbar_rect = Some(Rect::from_min_size(toolbar_pos, Vec2::new(bar_w, bar_h)));
 
-        let icon_btn = |ui: &mut egui::Ui, icon: MaterialIcon, tip: &str| -> bool {
-            ui.add(
-                egui::Button::new(icon.outlined().rich_text().size(16.0))
-                    .min_size(Vec2::new(30.0, 26.0)),
-            )
-            .on_hover_text(tip)
-            .clicked()
+        let icon_btn = |ui: &mut egui::Ui, id: &str, icon: LucideIcon, tip: &str| -> bool {
+            toolbar_icon_btn(ui, id, icon, tip, false, true)
         };
 
         let t = crate::i18n::tr_setting(&self.config.language);
@@ -132,18 +191,18 @@ impl ScreenshotOverlay {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing = Vec2::new(4.0, 0.0);
 
-                            if icon_btn(ui, ICON_CONTENT_COPY, t.ov_tip_copy) {
+                            if icon_btn(ui, "act_copy", ICON_COPY, t.ov_tip_copy) {
                                 self.commit_pending_text();
                                 self.copy_selection_to_clipboard(ctx);
                             }
-                            if icon_btn(ui, ICON_SAVE, t.ov_tip_save) {
+                            if icon_btn(ui, "act_save", ICON_SAVE, t.ov_tip_save) {
                                 self.commit_pending_text();
                                 self.save_selection_to_file(ctx);
                             }
-                            if is_occluded && icon_btn(ui, ICON_REFRESH, t.ov_tip_rerender) {
+                            if is_occluded && icon_btn(ui, "act_rerender", ICON_REFRESH_CW, t.ov_tip_rerender) {
                                 self.render_snapped_window(ctx);
                             }
-                            if icon_btn(ui, ICON_CLOSE, t.ov_tip_close) {
+                            if icon_btn(ui, "act_close", ICON_X, t.ov_tip_close) {
                                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                                 std::process::exit(0);
                             }
@@ -174,12 +233,12 @@ impl ScreenshotOverlay {
 
         let t = crate::i18n::tr_setting(&self.config.language);
         let tools = [
-            (AnnotationTool::Pen, ICON_EDIT, t.ov_tool_pen),
-            (AnnotationTool::Arrow, ICON_NORTH_EAST, t.ov_tool_arrow),
-            (AnnotationTool::Rect, ICON_CROP_SQUARE, t.ov_tool_rect),
-            (AnnotationTool::Highlighter, ICON_BRUSH, t.ov_tool_highlighter),
-            (AnnotationTool::Text, ICON_TITLE, t.ov_tool_text),
-            (AnnotationTool::Pixelate, ICON_BLUR_ON, t.ov_tool_pixelate),
+            ("tool_pen", AnnotationTool::Pen, ICON_PEN, t.ov_tool_pen),
+            ("tool_arrow", AnnotationTool::Arrow, ICON_ARROW_DOWN_LEFT, t.ov_tool_arrow),
+            ("tool_rect", AnnotationTool::Rect, ICON_SQUARE, t.ov_tool_rect),
+            ("tool_hl", AnnotationTool::Highlighter, ICON_HIGHLIGHTER, t.ov_tool_highlighter),
+            ("tool_text", AnnotationTool::Text, ICON_TYPE, t.ov_tool_text),
+            ("tool_pix", AnnotationTool::Pixelate, ICON_GRID_3X3, t.ov_tool_pixelate),
         ];
 
         let mut color_btn_rect = Rect::NOTHING;
@@ -196,14 +255,9 @@ impl ScreenshotOverlay {
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
 
-                            for (tool, icon, tip) in tools {
+                            for (id, tool, icon, tip) in tools {
                                 let active = self.active_tool == Some(tool);
-                                let mut btn = egui::Button::new(icon.outlined().rich_text().size(16.0))
-                                    .min_size(Vec2::new(30.0, 26.0));
-                                if active {
-                                    btn = btn.fill(Color32::from_rgb(249, 115, 22));
-                                }
-                                if ui.add(btn).on_hover_text(tip).clicked() {
+                                if toolbar_icon_btn(ui, id, icon, tip, active, true) {
                                     self.commit_pending_text();
                                     self.active_tool = if active { None } else { Some(tool) };
                                     self.color_picker_open = false;
@@ -266,23 +320,7 @@ impl ScreenshotOverlay {
 
                             // Undo button
                             let can_undo = !self.annotations.is_empty();
-                            let undo_btn = egui::Button::new(
-                                ICON_UNDO
-                                    .outlined()
-                                    .rich_text()
-                                    .size(16.0)
-                                    .color(if can_undo {
-                                        Color32::WHITE
-                                    } else {
-                                        Color32::from_gray(100)
-                                    }),
-                            )
-                            .min_size(Vec2::new(30.0, 26.0));
-                            if ui
-                                .add_enabled(can_undo, undo_btn)
-                                .on_hover_text(t.ov_tip_undo)
-                                .clicked()
-                            {
+                            if toolbar_icon_btn(ui, "tool_undo", ICON_UNDO_2, t.ov_tip_undo, false, can_undo) {
                                 self.annotations.pop();
                             }
                         });

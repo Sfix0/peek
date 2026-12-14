@@ -48,6 +48,7 @@ set_nav_general = Geral
 set_nav_capture = Captura
 set_nav_hotkeys = Atalhos
 set_nav_saving = Salvamento
+set_nav_guide = Guia e dicas
 set_nav_about = Sobre
 set_version_prefix = Versão
 set_reset = Redefinir
@@ -112,13 +113,30 @@ set_filename_mode_sub = Adicionar data e hora ou número sequencial
 set_filename_mode_date = Data e hora
 set_filename_mode_num = Número
 
+# ─── Guide tab ───
+set_guide_sub = Início rápido, atalhos e comandos CLI
+set_guide_cli_title = Linha de comando (CLI)
+set_guide_cli_overlay_v = Abrir a sobreposição de captura imediatamente
+set_guide_cli_settings_v = Abrir a janela de configurações
+set_guide_cli_list_v = Listar janelas ou monitores visíveis (com --json)
+set_guide_cli_shot_v = Capturar janela ativa direto para a área de transferência
+set_guide_cli_win_v = Capturar janela (mesmo minimizada) com grade
+set_guide_cli_help_v = Mostrar todos os comandos e opções da CLI
+
 # ─── About tab ───
-set_about_sub = Informações do aplicativo e atalhos rápidos
+set_about_sub = Informações do aplicativo, bibliotecas e licenças
 set_about_desc = Ferramenta rápida e leve de captura de tela para Windows com captura direta de janelas ocultas e anotações.
 set_about_author = Autor
 set_about_repo = Repositório GitHub
 set_about_config = Arquivo de configurações
 set_about_open_folder = Abrir pasta
+set_about_deps_title = Bibliotecas e licenças
+set_about_deps_icons = Ícones
+set_about_deps_ui = Interface UI
+set_about_deps_clipboard = Área de transferência
+set_about_deps_image = Processamento de imagens
+set_about_deps_config = Configuração e serialização
+set_about_deps_win = API do Windows
 set_about_tips_title = Atalhos e dicas
 set_about_tip_dblclick_k = Duplo clique
 set_about_tip_dblclick_v = Ajustar à janela (funciona mesmo se oculta)

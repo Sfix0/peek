@@ -48,6 +48,7 @@ set_nav_general = Allgemein
 set_nav_capture = Aufnahme
 set_nav_hotkeys = Tastenkürzel
 set_nav_saving = Speichern
+set_nav_guide = Anleitung & Tipps
 set_nav_about = Über
 set_version_prefix = Version
 set_reset = Zurücksetzen
@@ -112,13 +113,30 @@ set_filename_mode_sub = Datum & Uhrzeit oder fortlaufende Nummer anhängen
 set_filename_mode_date = Datum & Zeit
 set_filename_mode_num = Nummer
 
+# ─── Guide tab ───
+set_guide_sub = Schnelleinstieg, Tastenkürzel und CLI-Befehle
+set_guide_cli_title = Befehlszeile (CLI)
+set_guide_cli_overlay_v = Screenshot-Overlay sofort öffnen
+set_guide_cli_settings_v = Einstellungsfenster öffnen
+set_guide_cli_list_v = Sichtbare Fenster oder Monitore auflisten (--json)
+set_guide_cli_shot_v = Aktives Fenster direkt in die Zwischenablage kopieren
+set_guide_cli_win_v = Fenster (auch minimiert) mit Koordinatenraster aufnehmen
+set_guide_cli_help_v = Alle CLI-Befehle, Optionen und Beispiele anzeigen
+
 # ─── About tab ───
-set_about_sub = Programminformationen und Kurzanleitung
+set_about_sub = Programminformationen, Bibliotheken und Lizenzen
 set_about_desc = Schnelles, leichtes Windows-Screenshot-Tool mit direkter Aufnahme verdeckter Fenster und Anmerkungen.
 set_about_author = Autor
 set_about_repo = GitHub-Repository
 set_about_config = Einstellungsdatei
 set_about_open_folder = Ordner öffnen
+set_about_deps_title = Bibliotheken & Lizenzen
+set_about_deps_icons = Symbole
+set_about_deps_ui = UI-Framework
+set_about_deps_clipboard = Zwischenablage
+set_about_deps_image = Bildverarbeitung
+set_about_deps_config = Konfiguration & Serialisierung
+set_about_deps_win = Windows API
 set_about_tips_title = Tastenkürzel & Tipps
 set_about_tip_dblclick_k = Doppelklick
 set_about_tip_dblclick_v = Fenster einrasten (funktioniert auch bei verdeckten Fenstern)

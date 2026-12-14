@@ -5,6 +5,7 @@ mod config;
 mod grid;
 mod i18n;
 mod icon;
+mod icons;
 mod overlay;
 mod settings;
 mod tray;
@@ -110,7 +111,7 @@ fn run_overlay_mode() {
         "Peek Overlay",
         native_options,
         Box::new(|cc| {
-            egui_material_icons::initialize(&cc.egui_ctx);
+            icons::initialize(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
     );

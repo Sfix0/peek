@@ -48,6 +48,7 @@ set_nav_general = Ogólne
 set_nav_capture = Przechwytywanie
 set_nav_hotkeys = Skróty
 set_nav_saving = Zapisywanie
+set_nav_guide = Przewodnik i porady
 set_nav_about = O programie
 set_version_prefix = Wersja
 set_reset = Resetuj
@@ -112,13 +113,30 @@ set_filename_mode_sub = Dodawaj datę i czas lub kolejny numer
 set_filename_mode_date = Data i czas
 set_filename_mode_num = Numer
 
+# ─── Guide tab ───
+set_guide_sub = Szybki start, skróty klawiszowe i polecenia CLI
+set_guide_cli_title = Wiersz poleceń (CLI)
+set_guide_cli_overlay_v = Natychmiast otwórz nakładkę zrzutu ekranu
+set_guide_cli_settings_v = Otwórz okno ustawień
+set_guide_cli_list_v = Lista widocznych okien lub monitorów (z --json)
+set_guide_cli_shot_v = Zapisz aktywne okno bezpośrednio do schowka
+set_guide_cli_win_v = Zrób zrzut okna (nawet zminimalizowanego) z siatką
+set_guide_cli_help_v = Pokaż wszystkie polecenia i opcje CLI
+
 # ─── About tab ───
-set_about_sub = Informacje o programie i szybka ściąga
+set_about_sub = Informacje o programie, biblioteki i licencje
 set_about_desc = Szybkie i lekkie narzędzie do zrzutów ekranu dla Windows z bezpośrednim przechwytywaniem zasłoniętych okien i adnotacjami.
 set_about_author = Autor
 set_about_repo = Repozytorium GitHub
 set_about_config = Plik ustawień
 set_about_open_folder = Otwórz folder
+set_about_deps_title = Biblioteki i licencje
+set_about_deps_icons = Ikony
+set_about_deps_ui = Interfejs UI
+set_about_deps_clipboard = Schowek
+set_about_deps_image = Przetwarzanie obrazu
+set_about_deps_config = Konfiguracja i serializacja
+set_about_deps_win = Windows API
 set_about_tips_title = Skróty i wskazówki
 set_about_tip_dblclick_k = Podwójne kliknięcie
 set_about_tip_dblclick_v = Dopasuj do okna (działa nawet dla zasłoniętych)

@@ -57,6 +57,7 @@ set_nav_general = Загальне
 set_nav_capture = Захоплення
 set_nav_hotkeys = Гарячі клавіші
 set_nav_saving = Збереження
+set_nav_guide = Гайд і підказки
 set_nav_about = Про програму
 set_version_prefix = Версія
 set_reset = Скинути
@@ -121,13 +122,30 @@ set_filename_mode_sub = Додавати дату й час або порядк�
 set_filename_mode_date = Дата й час
 set_filename_mode_num = Номер
 
+# ─── Guide tab ───
+set_guide_sub = Швидкий старт, гарячі клавіші та CLI-команди
+set_guide_cli_title = Інтерфейс командного рядка (CLI)
+set_guide_cli_overlay_v = Одразу відкрити оверлей для знімка
+set_guide_cli_settings_v = Відкрити вікно налаштувань
+set_guide_cli_list_v = Список видимих вікон або моніторів (з --json)
+set_guide_cli_shot_v = Зняти активне вікно одразу в буфер обміну
+set_guide_cli_win_v = Зняти вікно (навіть згорнуте) з координатною сіткою
+set_guide_cli_help_v = Показати всі команди, параметри та приклади
+
 # ─── About tab ───
-set_about_sub = Інформація про застосунок та швидка шпаргалка
+set_about_sub = Інформація про застосунок, бібліотеки та ліцензії
 set_about_desc = Швидкий, легкий скріншотер для Windows із прямим рендером перекритих вікон та анотаціями.
 set_about_repo = Репозиторій GitHub
 set_about_author = Автор
 set_about_config = Файл налаштувань
 set_about_open_folder = Відкрити папку
+set_about_deps_title = Бібліотеки та ліцензії
+set_about_deps_icons = Іконки
+set_about_deps_ui = Інтерфейс
+set_about_deps_clipboard = Буфер обміну
+set_about_deps_image = Обробка зображень
+set_about_deps_config = Конфіг і серіалізація
+set_about_deps_win = Windows API
 set_about_tips_title = Швидкі клавіші та можливості
 set_about_tip_dblclick_k = Подвійний клік
 set_about_tip_dblclick_v = Виділити вікно (працює навіть для перекритих)
