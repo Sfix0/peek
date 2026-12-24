@@ -882,3 +882,104 @@ fn window_details_from(windows: Vec<WindowInfo>) -> Vec<WindowDetails> {
         })
         .collect()
 }
+
+/// Returns true when the current process is running with elevated (Administrator) privileges.
+pub fn is_process_elevated() -> bool {
+    use windows::Win32::Security::{
+        GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+    };
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    unsafe {
+        let mut token = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+            return false;
+        }
+        let mut elevation = TOKEN_ELEVATION::default();
+        let mut ret_len = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            Some(&mut elevation as *mut _ as *mut _),
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut ret_len,
+        )
+        .is_ok();
+        let _ = CloseHandle(token);
+        ok && elevation.TokenIsElevated != 0
+    }
+}
+
+/// Relaunch the current executable with Administrator privileges via UAC (`runas`).
+///
+/// Returns `true` if Windows accepted the launch request.
+pub fn relaunch_as_admin() -> bool {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let args: String = std::env::args()
+        .skip(1)
+        .map(|a| {
+            if a.contains(' ') {
+                format!("\"{a}\"")
+            } else {
+                a
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    let wide_op: Vec<u16> = "runas\0".encode_utf16().collect();
+    let wide_exe: Vec<u16> = exe
+        .to_string_lossy()
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let wide_args: Vec<u16> = args.encode_utf16().chain(std::iter::once(0)).collect();
+
+    unsafe {
+        let res = ShellExecuteW(
+            None,
+            PCWSTR(wide_op.as_ptr()),
+            PCWSTR(wide_exe.as_ptr()),
+            if args.is_empty() {
+                PCWSTR::null()
+            } else {
+                PCWSTR(wide_args.as_ptr())
+            },
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
+        (res.0 as isize) > 32
+    }
+}
+
+/// Restore foreground focus to a previously active window if it still exists.
+pub fn restore_foreground_window(hwnd: HWND) {
+    unsafe {
+        if hwnd.0.is_null() || !IsWindow(Some(hwnd)).as_bool() {
+            return;
+        }
+        let _ = SetForegroundWindow(hwnd);
+    }
+}
+
+/// Return a short diagnostic description (`process.exe, pid=..., minimized=...`) for a window.
+pub fn describe_window_for_log(hwnd: HWND) -> String {
+    unsafe {
+        let mut pid: u32 = 0;
+        let _ = GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let proc_name = get_process_name(pid);
+        let minimized = IsIconic(hwnd).as_bool();
+        if proc_name.is_empty() {
+            format!("hwnd=0x{:X}, pid={pid}, minimized={minimized}", hwnd.0 as usize)
+        } else {
+            format!(
+                "{proc_name} (hwnd=0x{:X}, pid={pid}, minimized={minimized})",
+                hwnd.0 as usize
+            )
+        }
+    }
+}

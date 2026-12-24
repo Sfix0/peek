@@ -16,8 +16,51 @@ unsafe extern "system" {
 /// PrintWindow flag: ask DWM for the fully composited window surface instead of WM_PRINT.
 const PW_RENDERFULLCONTENT: u32 = 2;
 
+use super::log::debug_log;
+
 /// Capture the whole desktop (all monitors / virtual screen) into an RGBA image.
+///
+/// Tries DXGI Desktop Duplication first (better support for hardware-accelerated
+/// windows, HDR, and borderless/flip-model games), and falls back to GDI `BitBlt`
+/// if DXGI is unavailable, access is lost, or returns an all-black frame.
 pub fn capture_desktop(include_cursor: bool) -> Option<(RgbaImage, i32, i32, u32, u32)> {
+    debug_log(&format!("capture_desktop: start (include_cursor={include_cursor})"));
+    match super::dxgi_capture::capture_desktop_dxgi() {
+        Some((mut img, vx, vy, vw, vh)) => {
+            let black = is_all_black(&img);
+            debug_log(&format!(
+                "capture_desktop: DXGI returned {vw}x{vh} at ({vx},{vy}), all_black={black}"
+            ));
+            if !black {
+                if include_cursor {
+                    overlay_cursor_on_rgba(&mut img, vx, vy);
+                }
+                return Some((img, vx, vy, vw, vh));
+            }
+            debug_log("capture_desktop: DXGI frame was all black, falling back to GDI BitBlt");
+        }
+        None => {
+            debug_log("capture_desktop: DXGI returned None, falling back to GDI BitBlt");
+        }
+    }
+
+    let gdi = capture_desktop_gdi(include_cursor);
+    match &gdi {
+        Some((img, vx, vy, vw, vh)) => {
+            debug_log(&format!(
+                "capture_desktop: GDI returned {vw}x{vh} at ({vx},{vy}), all_black={}",
+                is_all_black(img)
+            ));
+        }
+        None => {
+            debug_log("capture_desktop: GDI returned None");
+        }
+    }
+    gdi
+}
+
+/// Legacy GDI `BitBlt` fallback for capturing the whole desktop.
+fn capture_desktop_gdi(include_cursor: bool) -> Option<(RgbaImage, i32, i32, u32, u32)> {
     unsafe {
         let x = GetSystemMetrics(SM_XVIRTUALSCREEN);
         let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
@@ -376,6 +419,92 @@ fn capture_window_bitmap(hwnd: HWND, width: i32, height: i32, flags: u32) -> Opt
 
         RgbaImage::from_raw(width as u32, height as u32, raw_pixels)
     }
+}
+
+/// Draw the current mouse cursor onto an already-captured RGBA image using GDI.
+fn overlay_cursor_on_rgba(img: &mut RgbaImage, virtual_x: i32, virtual_y: i32) {
+    let width = img.width() as i32;
+    let height = img.height() as i32;
+    if width <= 0 || height <= 0 {
+        return;
+    }
+
+    unsafe {
+        let hdc_screen = GetDC(None);
+        if hdc_screen.is_invalid() {
+            return;
+        }
+        let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
+        if hdc_mem.is_invalid() {
+            let _ = ReleaseDC(None, hdc_screen);
+            return;
+        }
+
+        let bi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let mut bits_ptr: *mut core::ffi::c_void = std::ptr::null_mut();
+        let Ok(hbm) = CreateDIBSection(
+            Some(hdc_mem),
+            &bi,
+            DIB_RGB_COLORS,
+            &mut bits_ptr,
+            None,
+            0,
+        ) else {
+            let _ = DeleteDC(hdc_mem);
+            let _ = ReleaseDC(None, hdc_screen);
+            return;
+        };
+
+        if bits_ptr.is_null() {
+            let _ = DeleteObject(hbm.into());
+            let _ = DeleteDC(hdc_mem);
+            let _ = ReleaseDC(None, hdc_screen);
+            return;
+        }
+
+        let pixel_bytes = (width as usize) * (height as usize) * 4;
+        let dib_slice = std::slice::from_raw_parts_mut(bits_ptr as *mut u8, pixel_bytes);
+        let src_slice = img.as_raw();
+        for (dst, src) in dib_slice.chunks_exact_mut(4).zip(src_slice.chunks_exact(4)) {
+            dst[0] = src[2]; // B
+            dst[1] = src[1]; // G
+            dst[2] = src[0]; // R
+            dst[3] = 255;
+        }
+
+        let old_bm = SelectObject(hdc_mem, hbm.into());
+        draw_cursor(hdc_mem, virtual_x, virtual_y);
+        SelectObject(hdc_mem, old_bm);
+
+        let dst_slice = img.as_mut();
+        for (dst, src) in dst_slice.chunks_exact_mut(4).zip(dib_slice.chunks_exact(4)) {
+            dst[0] = src[2]; // R
+            dst[1] = src[1]; // G
+            dst[2] = src[0]; // B
+            dst[3] = 255;
+        }
+
+        let _ = DeleteObject(hbm.into());
+        let _ = DeleteDC(hdc_mem);
+        let _ = ReleaseDC(None, hdc_screen);
+    }
+}
+
+/// Returns true when every pixel in the image is pure black `(0, 0, 0)`.
+fn is_all_black(img: &RgbaImage) -> bool {
+    !img.pixels().any(|p| p[0] != 0 || p[1] != 0 || p[2] != 0)
 }
 
 /// A completely uniform bitmap means `PrintWindow` painted nothing useful

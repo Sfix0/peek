@@ -84,6 +84,49 @@ pub enum ButtonKind {
     Ghost,
 }
 
+/// Compact square icon-only button for toolbars and card footers.
+pub fn icon_action_button(
+    ui: &mut egui::Ui,
+    icon: crate::icons::LucideIcon,
+    tooltip: &str,
+    active: bool,
+    p: &ThemePalette,
+) -> Response {
+    let size = Vec2::new(30.0, 30.0);
+    let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
+    response = response
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text(tooltip);
+
+    if ui.is_rect_visible(rect) {
+        let (bg, border, fg) = if active {
+            (p.accent, p.accent, Color32::WHITE)
+        } else if response.is_pointer_button_down_on() {
+            (p.bg_hover, p.border, p.text_primary)
+        } else if response.hovered() {
+            (p.bg_hover, p.border, p.text_primary)
+        } else {
+            (p.bg_control, p.border, p.text_secondary)
+        };
+        let painter = ui.painter();
+        painter.rect_filled(rect, CornerRadius::same(7), bg);
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(7),
+            Stroke::new(1.0, border),
+            egui::StrokeKind::Inside,
+        );
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            icon.0,
+            crate::icons::font_id(14.5),
+            fg,
+        );
+    }
+    response
+}
+
 fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
     let t = t.clamp(0.0, 1.0);
     Color32::from_rgba_unmultiplied(

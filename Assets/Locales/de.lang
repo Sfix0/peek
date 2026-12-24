@@ -48,6 +48,7 @@ set_nav_general = Allgemein
 set_nav_capture = Aufnahme
 set_nav_hotkeys = Tastenkürzel
 set_nav_saving = Speichern
+set_nav_logs = Protokoll
 set_nav_guide = Anleitung & Tipps
 set_nav_about = Über
 set_version_prefix = Version
@@ -71,6 +72,18 @@ set_theme_system = System
 set_quick_capture = Schnellaufnahme
 set_quick_capture_sub = Auswahl-Overlay jetzt öffnen
 set_take_shot = Screenshot erstellen
+set_run_as_admin = Als Administrator ausführen
+set_run_as_admin_sub = Nur für erhöhte Spiele nötig (z. B. S.T.A.L.K.E.R.: CS), in denen Windows Tastenkürzel für normale Programme blockiert. Der Autostart aus der Registrierung kann übersprungen werden. Gilt nach Neustart.
+set_debug_log = Diagnoseprotokoll
+set_debug_log_sub = Aufnahme- und Hotkey-Ereignisse in peek.log speichern (Rotation bei 512 KB)
+set_log_open = Öffnen
+set_log_reveal = Ordner
+set_log_clear = Leeren
+set_logs_sub = Diagnoseprotokolle ansehen, markieren, kopieren und verwalten
+set_log_refresh = Aktualisieren
+set_log_copy = Kopieren
+set_log_copied = Kopiert!
+set_log_empty = Die Protokolldatei ist leer oder wurde noch nicht erstellt.
 
 # ─── Capture tab ───
 set_capture_sub = Optionen für Auswahl und Fensteraufnahme
@@ -78,6 +91,8 @@ set_cursor = Mauszeiger aufnehmen
 set_cursor_sub = Mauszeiger in Screenshots einbeziehen
 set_autocopy = Bei Doppelklick kopieren
 set_autocopy_sub = Fenster bei Doppelklick automatisch in die Zwischenablage kopieren
+set_restore_focus = Fokus nach dem Schließen wiederherstellen
+set_restore_focus_sub = Fokus nach dem Schließen des Overlays an das vorherige Fenster oder Spiel zurückgeben
 
 # ─── Hotkeys tab ───
 set_hotkeys_sub = Taste oder Tastenkombination zum Starten des Overlays

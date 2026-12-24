@@ -57,6 +57,7 @@ set_nav_general = Загальне
 set_nav_capture = Захоплення
 set_nav_hotkeys = Гарячі клавіші
 set_nav_saving = Збереження
+set_nav_logs = Журнал
 set_nav_guide = Гайд і підказки
 set_nav_about = Про програму
 set_version_prefix = Версія
@@ -80,6 +81,18 @@ set_theme_system = Система
 set_quick_capture = Швидкий запуск знімка
 set_quick_capture_sub = Відкрити оверлей виділення просто зараз
 set_take_shot = Зробити знімок
+set_run_as_admin = Запускати від імені адміністратора
+set_run_as_admin_sub = Потрібно лише для адмін-ігор (наприклад, S.T.A.L.K.E.R.: ЧН), де Windows блокує хоткеї для звичайних програм. При увімкненні автозапуск із реєстру може пропускатися. Діє після перезапуску.
+set_debug_log = Журнал діагностики
+set_debug_log_sub = Писати події захоплення та хоткеїв у peek.log (ротація кожні 512 КБ)
+set_log_open = Відкрити
+set_log_reveal = Папка
+set_log_clear = Очистити
+set_logs_sub = Перегляд, виділення та копіювання діагностичних логів
+set_log_refresh = Оновити
+set_log_copy = Копіювати
+set_log_copied = Скопійовано!
+set_log_empty = Файл логу порожній або ще не створений.
 
 # ─── Capture tab ───
 set_capture_sub = Параметри виділення області та вікон
@@ -87,6 +100,8 @@ set_cursor = Захоплювати курсор миші
 set_cursor_sub = Показувати вказівник миші на знімку екрана
 set_autocopy = Копіювати по подвійному кліку
 set_autocopy_sub = Автоматично копіювати вікно в буфер при подвійному кліку
+set_restore_focus = Повертати фокус після закриття
+set_restore_focus_sub = Повертати фокус попередньому вікну або грі після закриття оверлею
 
 # ─── Hotkeys tab ───
 set_hotkeys_sub = Клавіша або комбінація для виклику оверлею

@@ -29,17 +29,30 @@ pub struct Config {
     /// Whether to include the mouse cursor in captures
     #[serde(default)]
     pub capture_cursor: bool,
+    /// Restore focus to the previously active window when closing the overlay
+    #[serde(default = "default_true")]
+    pub restore_focus: bool,
     /// Temporarily restore minimized windows when the CLI targets them
     #[serde(default)]
     pub restore_minimized: bool,
     /// Whether to automatically copy to clipboard on double click or selection
     pub auto_copy_on_double_click: bool,
+    /// Relaunch the Peek daemon as Administrator (needed for elevated games)
+    #[serde(default)]
+    pub run_as_admin: bool,
+    /// Write diagnostic events to `peek.log` (rotated at 512 KB)
+    #[serde(default)]
+    pub debug_log: bool,
     /// UI theme: "dark", "light", or "system"
     #[serde(default = "default_theme")]
     pub theme: String,
     /// UI language: "system" or a locale code (e.g. "uk", "en")
     #[serde(default = "default_language")]
     pub language: String,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_hotkey_mode() -> String {
@@ -82,8 +95,11 @@ impl Default for Config {
             filename_prefix: "peek".to_string(),
             filename_format: "timestamp".to_string(),
             capture_cursor: false,
+            restore_focus: true,
             restore_minimized: false,
             auto_copy_on_double_click: false,
+            run_as_admin: false,
+            debug_log: false,
             theme: "dark".to_string(),
             language: "system".to_string(),
         }

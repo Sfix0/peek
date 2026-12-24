@@ -57,6 +57,7 @@ set_nav_general = General
 set_nav_capture = Capture
 set_nav_hotkeys = Hotkeys
 set_nav_saving = Saving
+set_nav_logs = Logs
 set_nav_guide = Guide & Tips
 set_nav_about = About
 set_version_prefix = Version
@@ -80,6 +81,18 @@ set_theme_system = System
 set_quick_capture = Quick Capture
 set_quick_capture_sub = Open the selection overlay right now
 set_take_shot = Take Screenshot
+set_run_as_admin = Run as Administrator
+set_run_as_admin_sub = Needed only for elevated games (e.g. S.T.A.L.K.E.R.: CS) where Windows blocks hotkeys for standard apps. Windows registry autostart may be skipped when enabled. Takes effect on restart.
+set_debug_log = Diagnostic log
+set_debug_log_sub = Write capture and hotkey events to peek.log (auto-rotates at 512 KB)
+set_log_open = Open
+set_log_reveal = Folder
+set_log_clear = Clear
+set_logs_sub = View, select, copy, and manage diagnostic logs
+set_log_refresh = Refresh
+set_log_copy = Copy
+set_log_copied = Copied!
+set_log_empty = Log file is empty or has not been created yet.
 
 # ─── Capture tab ───
 set_capture_sub = Selection and window capture options
@@ -87,6 +100,8 @@ set_cursor = Capture mouse cursor
 set_cursor_sub = Include the mouse pointer in screenshots
 set_autocopy = Copy on double-click
 set_autocopy_sub = Automatically copy a window to clipboard on double-click
+set_restore_focus = Restore focus after closing
+set_restore_focus_sub = Return focus to the previously active window or game when the overlay closes
 
 # ─── Hotkeys tab ───
 set_hotkeys_sub = Key or shortcut combination to trigger the overlay

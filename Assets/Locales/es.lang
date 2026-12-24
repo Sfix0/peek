@@ -48,6 +48,7 @@ set_nav_general = General
 set_nav_capture = Captura
 set_nav_hotkeys = Atajos
 set_nav_saving = Guardado
+set_nav_logs = Registro
 set_nav_guide = Guía y consejos
 set_nav_about = Acerca de
 set_version_prefix = Versión
@@ -71,6 +72,18 @@ set_theme_system = Sistema
 set_quick_capture = Captura rápida
 set_quick_capture_sub = Abrir la superposición de selección ahora
 set_take_shot = Hacer captura
+set_run_as_admin = Ejecutar como administrador
+set_run_as_admin_sub = Necesario solo para juegos con permisos elevados (p. ej. S.T.A.L.K.E.R.: CS), donde Windows bloquea los atajos para apps normales. El inicio automático del registro puede omitirse. Se aplica al reiniciar.
+set_debug_log = Registro de diagnóstico
+set_debug_log_sub = Guardar eventos de captura y atajos en peek.log (rotación cada 512 KB)
+set_log_open = Abrir
+set_log_reveal = Carpeta
+set_log_clear = Limpiar
+set_logs_sub = Ver, seleccionar, copiar y gestionar registros de diagnóstico
+set_log_refresh = Actualizar
+set_log_copy = Copiar
+set_log_copied = ¡Copiado!
+set_log_empty = El archivo de registro está vacío o aún no se ha creado.
 
 # ─── Capture tab ───
 set_capture_sub = Opciones de selección y captura de ventanas
@@ -78,6 +91,8 @@ set_cursor = Capturar cursor del ratón
 set_cursor_sub = Incluir el puntero del ratón en las capturas
 set_autocopy = Copiar con doble clic
 set_autocopy_sub = Copiar automáticamente una ventana al portapapeles con doble clic
+set_restore_focus = Restaurar el foco al cerrar
+set_restore_focus_sub = Devolver el foco a la ventana o juego anterior al cerrar la superposición
 
 # ─── Hotkeys tab ───
 set_hotkeys_sub = Tecla o combinación para activar la superposición

@@ -48,6 +48,7 @@ set_nav_general = Ogólne
 set_nav_capture = Przechwytywanie
 set_nav_hotkeys = Skróty
 set_nav_saving = Zapisywanie
+set_nav_logs = Dziennik
 set_nav_guide = Przewodnik i porady
 set_nav_about = O programie
 set_version_prefix = Wersja
@@ -71,6 +72,18 @@ set_theme_system = Systemowy
 set_quick_capture = Szybki zrzut
 set_quick_capture_sub = Otwórz nakładkę zaznaczania teraz
 set_take_shot = Zrób zrzut
+set_run_as_admin = Uruchom jako administrator
+set_run_as_admin_sub = Wymagane tylko dla gier uruchomionych jako administrator (np. S.T.A.L.K.E.R.: CS), gdzie Windows blokuje skróty dla zwykłych aplikacji. Autostart z rejestru może zostać pominięty. Działa po restarcie.
+set_debug_log = Dziennik diagnostyczny
+set_debug_log_sub = Zapisuj zdarzenia przechwytywania i skrótów w peek.log (rotacja co 512 KB)
+set_log_open = Otwórz
+set_log_reveal = Folder
+set_log_clear = Wyczyść
+set_logs_sub = Przeglądaj, zaznaczaj, kopiuj i zarządzaj dziennikami diagnostycznymi
+set_log_refresh = Odśwież
+set_log_copy = Kopiuj
+set_log_copied = Skopiowano!
+set_log_empty = Plik dziennika jest pusty lub nie został jeszcze utworzony.
 
 # ─── Capture tab ───
 set_capture_sub = Opcje zaznaczania i przechwytywania okien
@@ -78,6 +91,8 @@ set_cursor = Przechwytuj kursor myszy
 set_cursor_sub = Dołącz wskaźnik myszy do zrzutów ekranu
 set_autocopy = Kopiuj po podwójnym kliknięciu
 set_autocopy_sub = Automatycznie kopiuj okno do schowka po podwójnym kliknięciu
+set_restore_focus = Przywróć fokus po zamknięciu
+set_restore_focus_sub = Przywróć fokus do poprzedniego okna lub gry po zamknięciu nakładki
 
 # ─── Hotkeys tab ───
 set_hotkeys_sub = Klawisz lub kombinacja uruchamiająca nakładkę

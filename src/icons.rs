@@ -35,6 +35,9 @@ pub const ICON_FOLDER: LucideIcon = LucideIcon("\u{e0d7}");
 pub const ICON_BOOK_OPEN: LucideIcon = LucideIcon("\u{e05f}");
 pub const ICON_INFO: LucideIcon = LucideIcon("\u{e0f9}");
 pub const ICON_CHECK: LucideIcon = LucideIcon("\u{e06c}");
+pub const ICON_FILE_TEXT: LucideIcon = LucideIcon("\u{e0cc}");
+pub const ICON_EXTERNAL_LINK: LucideIcon = LucideIcon("\u{e0ba}");
+pub const ICON_TRASH_2: LucideIcon = LucideIcon("\u{e18e}");
 
 /// Registers the embedded Lucide icon font with the egui context.
 pub fn initialize(ctx: &egui::Context) {

@@ -48,6 +48,7 @@ set_nav_general = Geral
 set_nav_capture = Captura
 set_nav_hotkeys = Atalhos
 set_nav_saving = Salvamento
+set_nav_logs = Registro
 set_nav_guide = Guia e dicas
 set_nav_about = Sobre
 set_version_prefix = Versão
@@ -71,6 +72,18 @@ set_theme_system = Sistema
 set_quick_capture = Captura rápida
 set_quick_capture_sub = Abrir a sobreposição de seleção agora
 set_take_shot = Capturar tela
+set_run_as_admin = Executar como administrador
+set_run_as_admin_sub = Necessário apenas para jogos elevados (ex.: S.T.A.L.K.E.R.: CS), onde o Windows bloqueia atalhos para apps comuns. A inicialização automática do registro pode ser ignorada. Válido após reiniciar.
+set_debug_log = Registro de diagnóstico
+set_debug_log_sub = Gravar eventos de captura e atalhos em peek.log (rotação a cada 512 KB)
+set_log_open = Abrir
+set_log_reveal = Pasta
+set_log_clear = Limpar
+set_logs_sub = Visualizar, selecionar, copiar e gerenciar registros de diagnóstico
+set_log_refresh = Atualizar
+set_log_copy = Copiar
+set_log_copied = Copiado!
+set_log_empty = O arquivo de registro está vazio ou ainda não foi criado.
 
 # ─── Capture tab ───
 set_capture_sub = Opções de seleção e captura de janelas
@@ -78,6 +91,8 @@ set_cursor = Capturar cursor do mouse
 set_cursor_sub = Incluir o ponteiro do mouse nas capturas
 set_autocopy = Copiar com duplo clique
 set_autocopy_sub = Copiar automaticamente uma janela para a área de transferência no duplo clique
+set_restore_focus = Restaurar o foco ao fechar
+set_restore_focus_sub = Devolver o foco à janela ou jogo anterior ao fechar a sobreposição
 
 # ─── Hotkeys tab ───
 set_hotkeys_sub = Tecla ou combinação para ativar a sobreposição

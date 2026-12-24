@@ -7,8 +7,8 @@ pub use dialogs::run_already_running_dialog;
 use crate::config::Config;
 use crate::i18n;
 use crate::icons::{
-    ICON_BOOK_OPEN, ICON_CHECK, ICON_FOLDER, ICON_INFO, ICON_KEYBOARD, ICON_SCISSORS,
-    ICON_SETTINGS,
+    ICON_BOOK_OPEN, ICON_CHECK, ICON_FILE_TEXT, ICON_FOLDER, ICON_INFO, ICON_KEYBOARD,
+    ICON_SCISSORS, ICON_SETTINGS,
 };
 use crate::win_util::{is_autostart_enabled, is_windows_dark_theme, set_autostart};
 use eframe::egui::{
@@ -29,6 +29,7 @@ enum SettingsTab {
     Capture,
     Hotkeys,
     Saving,
+    Logs,
     Guide,
     About,
 }
@@ -50,7 +51,10 @@ pub struct SettingsApp {
     mod_shift: bool,
     mod_win: bool,
     capture_cursor: bool,
+    restore_focus: bool,
     auto_copy: bool,
+    run_as_admin: bool,
+    debug_log: bool,
     autostart: bool,
     saved_autostart: bool,
     theme: String,
@@ -61,6 +65,10 @@ pub struct SettingsApp {
     last_theme_check: Instant,
     saved_notice: bool,
     icon_texture: Option<egui::TextureHandle>,
+    log_content: String,
+    log_size_bytes: u64,
+    log_loaded: bool,
+    log_copied_at: Option<Instant>,
 }
 
 impl SettingsApp {
@@ -135,7 +143,10 @@ impl SettingsApp {
             mod_shift,
             mod_win,
             capture_cursor: config.capture_cursor,
+            restore_focus: config.restore_focus,
             auto_copy: config.auto_copy_on_double_click,
+            run_as_admin: config.run_as_admin,
+            debug_log: config.debug_log,
             autostart,
             saved_autostart: autostart,
             theme: match config.theme.as_str() {
@@ -149,7 +160,18 @@ impl SettingsApp {
             last_theme_check: Instant::now(),
             config,
             saved_notice: false,
+            log_content: String::new(),
+            log_size_bytes: 0,
+            log_loaded: false,
+            log_copied_at: None,
         }
+    }
+
+    pub(super) fn refresh_log_view(&mut self) {
+        let (text, total) = crate::win_util::read_log_tail(256 * 1024);
+        self.log_content = text;
+        self.log_size_bytes = total;
+        self.log_loaded = true;
     }
 
     fn save_to_config(&mut self) {
@@ -193,7 +215,11 @@ impl SettingsApp {
         };
         self.config.filename_format = self.filename_format.clone();
         self.config.capture_cursor = self.capture_cursor;
+        self.config.restore_focus = self.restore_focus;
         self.config.auto_copy_on_double_click = self.auto_copy;
+        self.config.run_as_admin = self.run_as_admin;
+        self.config.debug_log = self.debug_log;
+        crate::win_util::set_log_enabled(self.debug_log);
         self.config.theme = self.theme.clone();
         self.config.language = self.language.clone();
 
@@ -289,7 +315,10 @@ impl SettingsApp {
             || mods != cfg_mods
             || !normalized_key.eq_ignore_ascii_case(&self.config.hotkey_key)
             || self.capture_cursor != self.config.capture_cursor
+            || self.restore_focus != self.config.restore_focus
             || self.auto_copy != self.config.auto_copy_on_double_click
+            || self.run_as_admin != self.config.run_as_admin
+            || self.debug_log != self.config.debug_log
             || self.autostart != self.saved_autostart
             || self.theme != self.config.theme
             || self.language != cfg_lang
@@ -420,6 +449,7 @@ impl eframe::App for SettingsApp {
                     (SettingsTab::Capture, ICON_SCISSORS, t.set_nav_capture),
                     (SettingsTab::Hotkeys, ICON_KEYBOARD, t.set_nav_hotkeys),
                     (SettingsTab::Saving, ICON_FOLDER, t.set_nav_saving),
+                    (SettingsTab::Logs, ICON_FILE_TEXT, t.set_nav_logs),
                     (SettingsTab::Guide, ICON_BOOK_OPEN, t.set_nav_guide),
                     (SettingsTab::About, ICON_INFO, t.set_nav_about),
                 ];
@@ -429,6 +459,9 @@ impl eframe::App for SettingsApp {
                     if sidebar_nav_item(ui, icon, label, self.active_tab == tab, &p) {
                         self.active_tab = tab;
                         self.listening_for_key = false;
+                        if tab == SettingsTab::Logs {
+                            self.refresh_log_view();
+                        }
                     }
                 }
 
@@ -532,6 +565,7 @@ impl eframe::App for SettingsApp {
                                 SettingsTab::Capture => self.render_capture_tab(ui, &t, &p),
                                 SettingsTab::Hotkeys => self.render_hotkeys_tab(ui, &ctx, &t, &p),
                                 SettingsTab::Saving => self.render_saving_tab(ui, &t, &p),
+                                SettingsTab::Logs => self.render_logs_tab(ui, &t, &p),
                                 SettingsTab::Guide => self.render_guide_tab(ui, &t, &p),
                                 SettingsTab::About => self.render_about_tab(ui, &ctx, &t, &p),
                             });

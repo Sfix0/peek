@@ -543,39 +543,47 @@ impl eframe::App for ScreenshotOverlay {
         }) || ctx.egui_wants_pointer_input()
             || ctx.is_pointer_over_egui();
 
+        let mut show_custom_crosshair = false;
+
         if self.selection.is_none() {
-            ctx.set_cursor_icon(CursorIcon::Crosshair);
+            if pointer_pos.is_some() {
+                ctx.set_cursor_icon(CursorIcon::None);
+                show_custom_crosshair = true;
+            } else {
+                ctx.set_cursor_icon(CursorIcon::Crosshair);
+            }
             self.draw_hint(&painter, screen_rect);
         } else if let Some(sel) = self.selection {
-            if let Some(pos) = pointer_pos {
-                if !pointer_in_toolbar {
-                    if let Some(tool) = self.active_tool {
-                        let icon = match tool {
-                            AnnotationTool::Text => CursorIcon::Text,
-                            _ => CursorIcon::Crosshair,
-                        };
-                        ctx.set_cursor_icon(icon);
-                    } else if let Some(handle) =
-                        self.active_handle.or_else(|| self.get_handle_at(pos, sel))
-                    {
-                        match handle {
-                            DragHandle::TopLeft | DragHandle::BottomRight => {
-                                ctx.set_cursor_icon(CursorIcon::ResizeNorthWest)
-                            }
-                            DragHandle::TopRight | DragHandle::BottomLeft => {
-                                ctx.set_cursor_icon(CursorIcon::ResizeNorthEast)
-                            }
-                            DragHandle::Top | DragHandle::Bottom => {
-                                ctx.set_cursor_icon(CursorIcon::ResizeVertical)
-                            }
-                            DragHandle::Left | DragHandle::Right => {
-                                ctx.set_cursor_icon(CursorIcon::ResizeHorizontal)
-                            }
-                            DragHandle::Move => ctx.set_cursor_icon(CursorIcon::Move),
+            if pointer_pos.is_some() && !pointer_in_toolbar {
+                if let Some(tool) = self.active_tool {
+                    match tool {
+                        AnnotationTool::Text => ctx.set_cursor_icon(CursorIcon::Text),
+                        _ => {
+                            ctx.set_cursor_icon(CursorIcon::None);
+                            show_custom_crosshair = true;
                         }
-                    } else {
-                        ctx.set_cursor_icon(CursorIcon::Crosshair);
                     }
+                } else if let Some(handle) =
+                    self.active_handle.or_else(|| pointer_pos.and_then(|pos| self.get_handle_at(pos, sel)))
+                {
+                    match handle {
+                        DragHandle::TopLeft | DragHandle::BottomRight => {
+                            ctx.set_cursor_icon(CursorIcon::ResizeNorthWest)
+                        }
+                        DragHandle::TopRight | DragHandle::BottomLeft => {
+                            ctx.set_cursor_icon(CursorIcon::ResizeNorthEast)
+                        }
+                        DragHandle::Top | DragHandle::Bottom => {
+                            ctx.set_cursor_icon(CursorIcon::ResizeVertical)
+                        }
+                        DragHandle::Left | DragHandle::Right => {
+                            ctx.set_cursor_icon(CursorIcon::ResizeHorizontal)
+                        }
+                        DragHandle::Move => ctx.set_cursor_icon(CursorIcon::Move),
+                    }
+                } else {
+                    ctx.set_cursor_icon(CursorIcon::None);
+                    show_custom_crosshair = true;
                 }
             }
         }
@@ -941,6 +949,12 @@ impl eframe::App for ScreenshotOverlay {
             }
         }
 
+        if show_custom_crosshair {
+            if let Some(pos) = pointer_pos {
+                draw_crosshair_cursor(&ctx, pos);
+            }
+        }
+
         // Only poll for the GetAsyncKeyState Esc fallback if the overlay lacks
         // OS foreground focus; when focused, key events wake the loop directly.
         if !ctx.input(|i| i.focused) {
@@ -951,5 +965,31 @@ impl eframe::App for ScreenshotOverlay {
         if let Some(delay) = next_repaint {
             ctx.request_repaint_after(delay);
         }
+    }
+}
+
+fn draw_crosshair_cursor(ctx: &egui::Context, pos: Pos2) {
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Tooltip,
+        egui::Id::new("crosshair_cursor"),
+    ));
+    let arm = 10.0;
+    let gap = 2.5;
+    let half_w = 0.75;
+    let outline = 1.0;
+
+    let arms = [
+        Rect::from_min_max(Pos2::new(pos.x - arm, pos.y - half_w), Pos2::new(pos.x - gap, pos.y + half_w)),
+        Rect::from_min_max(Pos2::new(pos.x + gap, pos.y - half_w), Pos2::new(pos.x + arm, pos.y + half_w)),
+        Rect::from_min_max(Pos2::new(pos.x - half_w, pos.y - arm), Pos2::new(pos.x + half_w, pos.y - gap)),
+        Rect::from_min_max(Pos2::new(pos.x - half_w, pos.y + gap), Pos2::new(pos.x + half_w, pos.y + arm)),
+    ];
+
+    let outer_color = Color32::from_black_alpha(235);
+    for rect in arms {
+        painter.rect_filled(rect.expand(outline), 0.5, outer_color);
+    }
+    for rect in arms {
+        painter.rect_filled(rect, 0.0, Color32::WHITE);
     }
 }

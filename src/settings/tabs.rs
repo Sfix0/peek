@@ -1,6 +1,7 @@
 use super::widgets::{
-    action_button, card_frame, chip_toggle, custom_dropdown, custom_slider, row_divider,
-    segmented_control, setting_row, text_field, toggle_switch, ButtonKind, ThemePalette,
+    action_button, card_frame, chip_toggle, custom_dropdown, custom_slider, icon_action_button,
+    row_divider, segmented_control, setting_row, text_field, toggle_switch, ButtonKind,
+    ThemePalette,
 };
 use super::SettingsApp;
 use crate::config::Config;
@@ -8,7 +9,7 @@ use crate::i18n::{self, Strings};
 use crate::win_util::{poll_pressed_key, prompt_select_folder, snapshot_key_states};
 use eframe::egui::{self, Align, CornerRadius, Frame, Layout, Margin, RichText, Stroke, Vec2};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn tab_header(ui: &mut egui::Ui, title: &str, subtitle: &str, p: &ThemePalette) {
     ui.label(
@@ -106,6 +107,19 @@ impl SettingsApp {
                     }
                 },
             );
+            row_divider(ui, p);
+            setting_row(
+                ui,
+                t.set_run_as_admin,
+                Some(t.set_run_as_admin_sub),
+                70.0,
+                p,
+                |ui| {
+                    if toggle_switch(ui, "sw_run_as_admin", &mut self.run_as_admin, p).changed() {
+                        self.saved_notice = false;
+                    }
+                },
+            );
         });
     }
 
@@ -124,7 +138,184 @@ impl SettingsApp {
                     self.saved_notice = false;
                 }
             });
+            row_divider(ui, p);
+            setting_row(
+                ui,
+                t.set_restore_focus,
+                Some(t.set_restore_focus_sub),
+                70.0,
+                p,
+                |ui| {
+                    if toggle_switch(ui, "sw_restore_focus", &mut self.restore_focus, p).changed() {
+                        self.saved_notice = false;
+                    }
+                },
+            );
         });
+    }
+
+    pub(super) fn render_logs_tab(&mut self, ui: &mut egui::Ui, t: &Strings, p: &ThemePalette) {
+        if !self.log_loaded {
+            self.refresh_log_view();
+        }
+        tab_header(ui, t.set_nav_logs, t.set_logs_sub, p);
+
+        let log_path_display = crate::win_util::log_path().to_string_lossy().into_owned();
+        let size_kb = self.log_size_bytes as f64 / 1024.0;
+        let path_tooltip = format!("{log_path_display}  ·  {size_kb:.1} KB");
+
+        card_frame(p).show(ui, |ui| {
+            setting_row(
+                ui,
+                t.set_debug_log,
+                Some(t.set_debug_log_sub),
+                70.0,
+                p,
+                |ui| {
+                    if toggle_switch(ui, "sw_debug_log", &mut self.debug_log, p).changed() {
+                        self.saved_notice = false;
+                    }
+                },
+            );
+            row_divider(ui, p);
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                // Reserve right side for the 5 compact icon buttons (5*30 + 4*6 = 174px).
+                let buttons_w = 174.0;
+                let path_max_w = (ui.available_width() - buttons_w - 8.0).max(80.0);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(path_max_w, 30.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&log_path_display)
+                                    .size(11.5)
+                                    .color(p.text_secondary),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(&path_tooltip);
+                    },
+                );
+
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+
+                    if icon_action_button(
+                        ui,
+                        crate::icons::ICON_TRASH_2,
+                        t.set_log_clear,
+                        false,
+                        p,
+                    )
+                    .clicked()
+                    {
+                        crate::win_util::clear_log();
+                        self.refresh_log_view();
+                    }
+
+                    if icon_action_button(
+                        ui,
+                        crate::icons::ICON_FOLDER,
+                        t.set_log_reveal,
+                        false,
+                        p,
+                    )
+                    .clicked()
+                    {
+                        crate::win_util::reveal_log_file();
+                    }
+
+                    if icon_action_button(
+                        ui,
+                        crate::icons::ICON_EXTERNAL_LINK,
+                        t.set_log_open,
+                        false,
+                        p,
+                    )
+                    .clicked()
+                    {
+                        crate::win_util::open_log_file();
+                    }
+
+                    let just_copied = self
+                        .log_copied_at
+                        .map(|at| at.elapsed() < Duration::from_secs(2))
+                        .unwrap_or(false);
+                    if icon_action_button(
+                        ui,
+                        if just_copied {
+                            crate::icons::ICON_CHECK
+                        } else {
+                            crate::icons::ICON_COPY
+                        },
+                        if just_copied {
+                            t.set_log_copied
+                        } else {
+                            t.set_log_copy
+                        },
+                        just_copied,
+                        p,
+                    )
+                    .clicked()
+                    {
+                        if let Ok(mut cb) = arboard::Clipboard::new() {
+                            let _ = cb.set_text(self.log_content.clone());
+                            self.log_copied_at = Some(Instant::now());
+                        }
+                    }
+
+                    if icon_action_button(
+                        ui,
+                        crate::icons::ICON_REFRESH_CW,
+                        t.set_log_refresh,
+                        false,
+                        p,
+                    )
+                    .clicked()
+                    {
+                        self.refresh_log_view();
+                    }
+                });
+            });
+        });
+
+        ui.add_space(12.0);
+
+        let viewer_height = (ui.available_height() - 4.0).max(180.0);
+        Frame::NONE
+            .fill(p.bg_control)
+            .stroke(Stroke::new(1.0, p.border))
+            .corner_radius(CornerRadius::same(10))
+            .inner_margin(Margin::same(12))
+            .show(ui, |ui| {
+                if self.log_content.is_empty() {
+                    ui.set_min_height((viewer_height - 24.0).max(140.0));
+                    ui.label(
+                        RichText::new(t.set_log_empty)
+                            .size(12.5)
+                            .color(p.text_secondary),
+                    );
+                } else {
+                    egui::ScrollArea::vertical()
+                        .id_salt("logs_viewer_scroll")
+                        .max_height((viewer_height - 24.0).max(140.0))
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            // Passing `&mut &str` makes egui's TextEdit read-only while
+                            // keeping full mouse selection and Ctrl+A / Ctrl+C support.
+                            let mut readonly_view: &str = self.log_content.as_str();
+                            ui.add(
+                                egui::TextEdit::multiline(&mut readonly_view)
+                                    .font(egui::TextStyle::Monospace)
+                                    .desired_width(f32::INFINITY)
+                                    .frame(Frame::NONE)
+                                    .text_color(p.text_primary),
+                            );
+                        });
+                }
+            });
     }
 
     pub(super) fn render_hotkeys_tab(

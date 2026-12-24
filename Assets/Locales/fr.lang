@@ -48,6 +48,7 @@ set_nav_general = Général
 set_nav_capture = Capture
 set_nav_hotkeys = Raccourcis
 set_nav_saving = Enregistrement
+set_nav_logs = Journal
 set_nav_guide = Guide & astuces
 set_nav_about = À propos
 set_version_prefix = Version
@@ -71,6 +72,18 @@ set_theme_system = Système
 set_quick_capture = Capture rapide
 set_quick_capture_sub = Ouvrir la superposition de sélection maintenant
 set_take_shot = Prendre une capture
+set_run_as_admin = Exécuter en tant qu'administrateur
+set_run_as_admin_sub = Nécessaire uniquement pour les jeux élevés (ex. S.T.A.L.K.E.R.: CS) où Windows bloque les raccourcis des applis standard. Le démarrage automatique du registre peut être ignoré. Effectif au redémarrage.
+set_debug_log = Journal de diagnostic
+set_debug_log_sub = Écrire les événements de capture et de raccourcis dans peek.log (rotation à 512 Ko)
+set_log_open = Ouvrir
+set_log_reveal = Dossier
+set_log_clear = Effacer
+set_logs_sub = Afficher, sélectionner, copier et gérer les journaux de diagnostic
+set_log_refresh = Actualiser
+set_log_copy = Copier
+set_log_copied = Copié !
+set_log_empty = Le fichier journal est vide ou n'a pas encore été créé.
 
 # ─── Capture tab ───
 set_capture_sub = Options de sélection et de capture de fenêtre
@@ -78,6 +91,8 @@ set_cursor = Capturer le curseur
 set_cursor_sub = Inclure le pointeur de la souris dans les captures
 set_autocopy = Copier au double-clic
 set_autocopy_sub = Copier automatiquement une fenêtre dans le presse-papiers au double-clic
+set_restore_focus = Restaurer le focus à la fermeture
+set_restore_focus_sub = Redonner le focus à la fenêtre ou au jeu précédent après la fermeture de la superposition
 
 # ─── Hotkeys tab ───
 set_hotkeys_sub = Touche ou combinaison pour ouvrir la superposition
