@@ -1,6 +1,10 @@
 mod annotations;
+mod d3d11_renderer;
 mod selection;
 mod toolbar;
+mod win32_host;
+
+pub use win32_host::{run_overlay_once, OverlayHost};
 
 use crate::config::Config;
 use crate::win_util::{capture_window_direct, WindowInfo};
@@ -11,9 +15,7 @@ use image::RgbaImage;
 use std::borrow::Cow;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
 
 /// Direct (occlusion-independent) render of the selected window.
 pub struct WindowRender {
@@ -69,7 +71,7 @@ pub struct ScreenshotOverlay {
     pub status_message: Option<(String, Instant)>,
 
     // Overlay state & toolbar interaction
-    pub initialized: bool,
+    pub close_requested: bool,
     pub overlay_hwnd: Option<HWND>,
     pub esc_was_down: bool,
     pub ctrl_c_was_down: bool,
@@ -121,7 +123,7 @@ impl ScreenshotOverlay {
             last_click_time: None,
             last_click_pos: None,
             status_message: None,
-            initialized: false,
+            close_requested: false,
             overlay_hwnd: None,
             esc_was_down: crate::win_util::is_escape_key_down(),
             ctrl_c_was_down: crate::win_util::is_ctrl_key_down(b'C'),
@@ -154,7 +156,7 @@ impl ScreenshotOverlay {
             let y = click_pos
                 .y
                 .clamp(sel.top() + pad, (sel.bottom() - min_h - pad).max(sel.top() + pad));
-            let max_w = (sel.right() - x - pad - 12.0).clamp(32.0, 260.0);
+            let max_w = (sel.right() - x - pad - 12.0).max(32.0);
             (Pos2::new(x, y), max_w)
         } else {
             (click_pos, 240.0)
@@ -179,9 +181,21 @@ impl ScreenshotOverlay {
         }
     }
 
+    /// Hide the overlay window immediately and signal the host loop to finish
+    /// the current session cleanly without tearing down the daemon process.
+    pub(super) fn close_and_exit(&mut self, _ctx: &egui::Context) {
+        self.close_requested = true;
+        if let Some(hwnd) = self.overlay_hwnd {
+            crate::win_util::set_overlay_visible(hwnd, false);
+        }
+    }
+
     fn copy_selection_to_clipboard(&mut self, ctx: &egui::Context) {
         if let Some(rect) = self.selection {
-            if let Some(cropped) = self.crop_selection_image(rect) {
+            if let Some(mut cropped) = self.crop_selection_image(rect) {
+                if self.config.apply_corners_on_copy {
+                    self.apply_corner_style(&mut cropped, rect, false);
+                }
                 let img_data = ImageData {
                     width: cropped.width() as usize,
                     height: cropped.height() as usize,
@@ -192,8 +206,8 @@ impl ScreenshotOverlay {
                 match Clipboard::new().and_then(|mut cb| cb.set_image(img_data)) {
                     Ok(()) => {
                         self.status_message = Some((t.ov_copied.to_string(), Instant::now()));
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        std::process::exit(0);
+                        self.close_and_exit(ctx);
+                        return;
                     }
                     Err(_) => {
                         self.status_message =
@@ -215,20 +229,7 @@ impl ScreenshotOverlay {
                     "png"
                 };
 
-                if ext == "png" {
-                    if let Some(win) = &self.snapped_window {
-                        let p0 = self.virt_to_egui(win.rect[0], win.rect[1]);
-                        let p1 = self.virt_to_egui(win.rect[2], win.rect[3]);
-                        if (rect.min.x - p0.x).abs() <= 1.0
-                            && (rect.min.y - p0.y).abs() <= 1.0
-                            && (rect.max.x - p1.x).abs() <= 1.0
-                            && (rect.max.y - p1.y).abs() <= 1.0
-                        {
-                            let radius = crate::win_util::get_window_corner_radius(win.hwnd);
-                            selection::mask_rounded_corners(&mut cropped, radius);
-                        }
-                    }
-                }
+                self.apply_corner_style(&mut cropped, rect, ext == "jpg");
 
                 let used_dialog = self.config.save_directory.trim().is_empty();
                 let save_dir = if !used_dialog {
@@ -289,8 +290,8 @@ impl ScreenshotOverlay {
                             format!("{}: {}", t.ov_saved_prefix, filepath.display()),
                             Instant::now(),
                         ));
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        std::process::exit(0);
+                        self.close_and_exit(ctx);
+                        return;
                     } else {
                         if used_dialog {
                             if let Some(hwnd) = self.overlay_hwnd {
@@ -356,39 +357,22 @@ impl ScreenshotOverlay {
     }
 }
 
-impl eframe::App for ScreenshotOverlay {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+impl ScreenshotOverlay {
+    pub(super) fn run_ui_in(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         ctx.set_pixels_per_point(1.0);
-
-        if !self.initialized {
-            unsafe {
-                if let Ok(hwnd) = FindWindowW(PCWSTR::null(), windows::core::w!("Peek Overlay")) {
-                    if !hwnd.is_invalid() {
-                        crate::win_util::lock_overlay_window(
-                            hwnd,
-                            self.virtual_x,
-                            self.virtual_y,
-                            self.virtual_w,
-                            self.virtual_h,
-                        );
-                        self.overlay_hwnd = Some(hwnd);
-                        self.initialized = true;
-                    }
-                }
-            }
-        }
 
         if self.bg_texture.is_none() {
             let color_img = egui::ColorImage::from_rgba_unmultiplied(
                 [self.virtual_w as usize, self.virtual_h as usize],
                 self.desktop_img.as_raw(),
             );
-            self.bg_texture = Some(ctx.load_texture(
+            let tex = ctx.load_texture(
                 "desktop_screenshot",
                 color_img,
                 egui::TextureOptions::LINEAR,
-            ));
+            );
+            self.bg_texture = Some(tex);
         }
 
         // Global key shortcuts (with edge-triggered GetAsyncKeyState fallback for Esc
@@ -404,8 +388,8 @@ impl eframe::App for ScreenshotOverlay {
             } else if self.color_picker_open {
                 self.color_picker_open = false;
             } else {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                std::process::exit(0);
+                self.close_and_exit(&ctx);
+                return;
             }
         }
 
@@ -543,12 +527,9 @@ impl eframe::App for ScreenshotOverlay {
         }) || ctx.egui_wants_pointer_input()
             || ctx.is_pointer_over_egui();
 
-        let mut show_custom_crosshair = false;
-
         if self.selection.is_none() {
             if pointer_pos.is_some() {
                 ctx.set_cursor_icon(CursorIcon::None);
-                show_custom_crosshair = true;
             } else {
                 ctx.set_cursor_icon(CursorIcon::Crosshair);
             }
@@ -560,7 +541,6 @@ impl eframe::App for ScreenshotOverlay {
                         AnnotationTool::Text => ctx.set_cursor_icon(CursorIcon::Text),
                         _ => {
                             ctx.set_cursor_icon(CursorIcon::None);
-                            show_custom_crosshair = true;
                         }
                     }
                 } else if let Some(handle) =
@@ -583,7 +563,6 @@ impl eframe::App for ScreenshotOverlay {
                     }
                 } else {
                     ctx.set_cursor_icon(CursorIcon::None);
-                    show_custom_crosshair = true;
                 }
             }
         }
@@ -664,9 +643,7 @@ impl eframe::App for ScreenshotOverlay {
                         .cloned();
 
                     if let Some(win) = hit {
-                        let p0 = self.virt_to_egui(win.rect[0], win.rect[1]);
-                        let p1 = self.virt_to_egui(win.rect[2], win.rect[3]);
-                        self.selection = Some(Rect::from_min_max(p0, p1));
+                        self.selection = Some(self.adjusted_window_rect(&win));
                         self.snapped_window = Some(win.clone());
                         self.is_dragging_new = false;
                         self.active_handle = None;
@@ -877,10 +854,15 @@ impl eframe::App for ScreenshotOverlay {
             let mut should_commit = false;
             let mut should_cancel = false;
 
+            let sel_clip = self.selection;
             egui::Area::new(egui::Id::new("pending_text_input"))
                 .fixed_pos(clamped_pos)
                 .order(egui::Order::Foreground)
                 .show(&ctx, |ui| {
+                    if let Some(sel) = sel_clip {
+                        ui.set_clip_rect(sel);
+                    }
+                    ui.set_max_width(max_width + 12.0);
                     let resp = ui.add(
                         egui::TextEdit::multiline(&mut text)
                             .frame(
@@ -949,47 +931,18 @@ impl eframe::App for ScreenshotOverlay {
             }
         }
 
-        if show_custom_crosshair {
-            if let Some(pos) = pointer_pos {
-                draw_crosshair_cursor(&ctx, pos);
-            }
-        }
+        // Hardware high-contrast crosshair cursor is rendered directly by Win32
+        // (`create_crosshair_cursor` in `win32_host.rs`) for zero-latency tracking.
 
         // Only poll for the GetAsyncKeyState Esc fallback if the overlay lacks
         // OS foreground focus; when focused, key events wake the loop directly.
         if !ctx.input(|i| i.focused) {
-            let poll = Duration::from_millis(100);
+            let poll = Duration::from_millis(16);
             next_repaint = Some(next_repaint.map_or(poll, |d| d.min(poll)));
         }
 
         if let Some(delay) = next_repaint {
             ctx.request_repaint_after(delay);
         }
-    }
-}
-
-fn draw_crosshair_cursor(ctx: &egui::Context, pos: Pos2) {
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Tooltip,
-        egui::Id::new("crosshair_cursor"),
-    ));
-    let arm = 10.0;
-    let gap = 2.5;
-    let half_w = 0.75;
-    let outline = 1.0;
-
-    let arms = [
-        Rect::from_min_max(Pos2::new(pos.x - arm, pos.y - half_w), Pos2::new(pos.x - gap, pos.y + half_w)),
-        Rect::from_min_max(Pos2::new(pos.x + gap, pos.y - half_w), Pos2::new(pos.x + arm, pos.y + half_w)),
-        Rect::from_min_max(Pos2::new(pos.x - half_w, pos.y - arm), Pos2::new(pos.x + half_w, pos.y - gap)),
-        Rect::from_min_max(Pos2::new(pos.x - half_w, pos.y + gap), Pos2::new(pos.x + half_w, pos.y + arm)),
-    ];
-
-    let outer_color = Color32::from_black_alpha(235);
-    for rect in arms {
-        painter.rect_filled(rect.expand(outline), 0.5, outer_color);
-    }
-    for rect in arms {
-        painter.rect_filled(rect, 0.0, Color32::WHITE);
     }
 }

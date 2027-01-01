@@ -120,7 +120,7 @@ pub fn draw_annotations_egui(
                         *color,
                         *max_width,
                     );
-                    job.wrap.break_anywhere = true;
+                    job.wrap.break_anywhere = false;
                     let galley = clipped.layout_job(job);
                     clipped.galley(*pos, galley, *color);
                 }

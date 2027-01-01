@@ -42,6 +42,7 @@ struct ShotOptions {
     grid: Option<GridMode>,
     restore: Option<bool>,
     settle_ms: Option<u64>,
+    crop_titlebar: Option<bool>,
     json: bool,
 }
 
@@ -58,6 +59,8 @@ struct ShotResult {
     clipboard: bool,
     was_minimized: bool,
     restored: bool,
+    titlebar_cropped: bool,
+    titlebar_warning: Option<String>,
 }
 
 struct CaptureOutcome {
@@ -65,6 +68,8 @@ struct CaptureOutcome {
     origin: [i32; 2],
     was_minimized: bool,
     restored: bool,
+    titlebar_cropped: bool,
+    titlebar_warning: Option<String>,
 }
 
 /// Entry point for CLI commands. Returns `Some(exit_code)` if handled,
@@ -139,6 +144,8 @@ SHOT OPTIONS:
   --grid [STEP]                 Overlay coordinate ruler canvas & grid (auto step if omitted)
   --restore / --no-restore      Temporarily un-minimize the target window for the capture
   --settle <MS>                 Max wait for a restored window to repaint (default: 250)
+  --crop-titlebar / --no-crop-titlebar
+                                Crop standard Win32 titlebar (warns if custom/borderless)
   --json                        Output shot metadata as JSON
 
 EXAMPLES:
@@ -257,10 +264,11 @@ fn cmd_shot(args: &[String]) -> i32 {
     let config = Config::load();
     let include_cursor = opts.cursor.unwrap_or(config.capture_cursor);
     let restore = opts.restore.unwrap_or(config.restore_minimized);
+    let crop_titlebar = opts.crop_titlebar.unwrap_or(config.crop_titlebar);
     let settle = Duration::from_millis(opts.settle_ms.unwrap_or(250));
     let target = opts.target.as_ref().cloned().unwrap_or(ShotTarget::Screen);
 
-    let outcome = match capture_target(&target, include_cursor, restore, settle) {
+    let outcome = match capture_target(&target, include_cursor, restore, crop_titlebar, settle) {
         Ok(res) => res,
         Err(msg) => {
             eprintln!("Capture failed: {msg}");
@@ -271,6 +279,14 @@ fn cmd_shot(args: &[String]) -> i32 {
     let origin = outcome.origin;
     let was_minimized = outcome.was_minimized;
     let restored = outcome.restored;
+    let titlebar_cropped = outcome.titlebar_cropped;
+    let titlebar_warning = outcome.titlebar_warning;
+
+    if let Some(warn) = &titlebar_warning {
+        if !opts.json {
+            eprintln!("Warning: {warn}");
+        }
+    }
 
     let orig_w = image.width();
     let orig_h = image.height();
@@ -367,6 +383,8 @@ fn cmd_shot(args: &[String]) -> i32 {
             clipboard: opts.clipboard,
             was_minimized,
             restored,
+            titlebar_cropped,
+            titlebar_warning,
         };
         match serde_json::to_string_pretty(&result) {
             Ok(s) => println!("{s}"),
@@ -392,6 +410,7 @@ fn parse_shot_args(args: &[String]) -> Result<Option<ShotOptions>, String> {
         grid: None,
         restore: None,
         settle_ms: None,
+        crop_titlebar: None,
         json: false,
     };
 
@@ -482,6 +501,8 @@ fn parse_shot_args(args: &[String]) -> Result<Option<ShotOptions>, String> {
             "--no-cursor" => opts.cursor = Some(false),
             "--restore" => opts.restore = Some(true),
             "--no-restore" => opts.restore = Some(false),
+            "--crop-titlebar" => opts.crop_titlebar = Some(true),
+            "--no-crop-titlebar" => opts.crop_titlebar = Some(false),
             "--settle" => {
                 let val = next_val(&mut i, "--settle")?;
                 let ms: u64 = val
@@ -520,6 +541,7 @@ fn capture_target(
     target: &ShotTarget,
     include_cursor: bool,
     restore: bool,
+    crop_titlebar: bool,
     settle: Duration,
 ) -> Result<CaptureOutcome, String> {
     match target {
@@ -531,6 +553,8 @@ fn capture_target(
                 origin: [vx, vy],
                 was_minimized: false,
                 restored: false,
+                titlebar_cropped: false,
+                titlebar_warning: None,
             })
         }
         ShotTarget::Monitor(idx) => {
@@ -554,6 +578,8 @@ fn capture_target(
                 origin: [mon.rect[0], mon.rect[1]],
                 was_minimized: false,
                 restored: false,
+                titlebar_cropped: false,
+                titlebar_warning: None,
             })
         }
         ShotTarget::Region { x, y, w, h } => {
@@ -565,11 +591,13 @@ fn capture_target(
                 origin: [*x, *y],
                 was_minimized: false,
                 restored: false,
+                titlebar_cropped: false,
+                titlebar_warning: None,
             })
         }
         ShotTarget::Active => {
             let hwnd = get_foreground_window_hwnd().ok_or("No active foreground window found")?;
-            capture_hwnd(hwnd, "Active window", restore, settle)
+            capture_hwnd(hwnd, "Active window", restore, crop_titlebar, settle)
         }
         ShotTarget::Hwnd(id) => {
             let hwnd = HWND(*id as *mut core::ffi::c_void);
@@ -577,6 +605,7 @@ fn capture_target(
                 hwnd,
                 &format!("Window HWND 0x{:X}", *id as usize),
                 restore,
+                crop_titlebar,
                 settle,
             )
         }
@@ -593,6 +622,7 @@ fn capture_target(
                 hwnd,
                 &format!("Window '{}'", matched.title),
                 restore,
+                crop_titlebar,
                 settle,
             )
         }
@@ -605,6 +635,7 @@ fn capture_target(
                 hwnd,
                 &format!("Window '{}' (PID {pid})", matched.title),
                 restore,
+                crop_titlebar,
                 settle,
             )
         }
@@ -617,6 +648,7 @@ fn capture_hwnd(
     hwnd: HWND,
     label: &str,
     restore: bool,
+    crop_titlebar: bool,
     settle: Duration,
 ) -> Result<CaptureOutcome, String> {
     if is_window_minimized(hwnd) && !restore {
@@ -630,11 +662,40 @@ fn capture_hwnd(
         format!("Failed to capture {label} (it may be hidden or on another virtual desktop)")
     })?;
 
+    let mut image = captured.image;
+    let mut origin = [captured.rect[0], captured.rect[1]];
+    let mut titlebar_cropped = false;
+    let mut titlebar_warning = None;
+
+    if crop_titlebar {
+        let frame_rect = win_util::get_window_frame_rect(hwnd);
+        if let Some(title_h) = win_util::get_standard_titlebar_height(hwnd, frame_rect) {
+            let crop_top = (frame_rect.top + title_h - captured.rect[1]).max(0) as u32;
+            if crop_top > 0 && crop_top + 10 < image.height() {
+                let h = image.height() - crop_top;
+                let w = image.width();
+                image = image::imageops::crop_imm(&image, 0, crop_top, w, h).to_image();
+                origin[1] += crop_top as i32;
+                titlebar_cropped = true;
+            } else {
+                titlebar_warning = Some(format!(
+                    "{label}: titlebar height ({title_h} px) could not be applied to capture bounds; image was not cropped"
+                ));
+            }
+        } else {
+            titlebar_warning = Some(format!(
+                "{label}: standard Win32 titlebar not detected (custom or borderless titlebar); titlebar was not cropped"
+            ));
+        }
+    }
+
     Ok(CaptureOutcome {
-        image: captured.image,
-        origin: [captured.rect[0], captured.rect[1]],
+        image,
+        origin,
         was_minimized: captured.was_minimized,
         restored: captured.restored,
+        titlebar_cropped,
+        titlebar_warning,
     })
 }
 
@@ -785,5 +846,14 @@ mod tests {
     #[test]
     fn reject_excessive_settle() {
         assert!(parse(&["--settle", "10001"]).is_err());
+    }
+
+    #[test]
+    fn parse_crop_titlebar_flags() {
+        let on = parse(&["--active", "--crop-titlebar"]).unwrap().unwrap();
+        assert_eq!(on.crop_titlebar, Some(true));
+
+        let off = parse(&["--active", "--no-crop-titlebar"]).unwrap().unwrap();
+        assert_eq!(off.crop_titlebar, Some(false));
     }
 }

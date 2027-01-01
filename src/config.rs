@@ -49,6 +49,27 @@ pub struct Config {
     /// UI language: "system" or a locale code (e.g. "uk", "en")
     #[serde(default = "default_language")]
     pub language: String,
+    /// Window inset mode: "auto" (DPI-based 1-2 px) or "manual"
+    #[serde(default = "default_window_inset_mode")]
+    pub window_inset_mode: String,
+    /// Manual window inset in physical pixels (0..=20)
+    #[serde(default = "default_window_inset_px")]
+    pub window_inset_px: u8,
+    /// Window corner radius mode: "auto" (Win11 DWM), "none", or "custom"
+    #[serde(default = "default_window_corner_mode")]
+    pub window_corner_mode: String,
+    /// Custom window corner radius in physical pixels (0..=32)
+    #[serde(default = "default_window_corner_radius")]
+    pub window_corner_radius: u8,
+    /// Corner fill mode: "transparent" or "auto_color"
+    #[serde(default = "default_window_corner_fill")]
+    pub window_corner_fill: String,
+    /// Apply rounded corners and fill when copying to clipboard
+    #[serde(default = "default_true")]
+    pub apply_corners_on_copy: bool,
+    /// Crop standard Win32 titlebars when snapping windows (ignored for custom titlebars)
+    #[serde(default)]
+    pub crop_titlebar: bool,
 }
 
 fn default_true() -> bool {
@@ -83,6 +104,26 @@ fn default_language() -> String {
     "system".to_string()
 }
 
+fn default_window_inset_mode() -> String {
+    "auto".to_string()
+}
+
+fn default_window_inset_px() -> u8 {
+    2
+}
+
+fn default_window_corner_mode() -> String {
+    "auto".to_string()
+}
+
+fn default_window_corner_radius() -> u8 {
+    8
+}
+
+fn default_window_corner_fill() -> String {
+    "transparent".to_string()
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -102,6 +143,13 @@ impl Default for Config {
             debug_log: false,
             theme: "dark".to_string(),
             language: "system".to_string(),
+            window_inset_mode: "auto".to_string(),
+            window_inset_px: 2,
+            window_corner_mode: "auto".to_string(),
+            window_corner_radius: 8,
+            window_corner_fill: "transparent".to_string(),
+            apply_corners_on_copy: true,
+            crop_titlebar: false,
         }
     }
 }

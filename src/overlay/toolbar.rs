@@ -203,8 +203,7 @@ impl ScreenshotOverlay {
                                 self.render_snapped_window(ctx);
                             }
                             if icon_btn(ui, "act_close", ICON_X, t.ov_tip_close) {
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                                std::process::exit(0);
+                                self.close_and_exit(ctx);
                             }
                         });
 

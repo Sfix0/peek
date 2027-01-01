@@ -28,8 +28,16 @@ impl AlreadyRunningApp {
     }
 
     fn spawn_and_close(&self, arg: &str, ctx: &egui::Context) {
-        let exe = std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("peek.exe"));
-        let _ = Command::new(exe).arg(arg).spawn();
+        let routed = match arg {
+            "--settings" => crate::tray::post_tray_command(crate::tray::CMD_SETTINGS),
+            "--overlay" => crate::tray::post_tray_command(crate::tray::CMD_CAPTURE),
+            _ => false,
+        };
+        if !routed {
+            let exe =
+                std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("peek.exe"));
+            let _ = Command::new(exe).arg(arg).spawn();
+        }
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }

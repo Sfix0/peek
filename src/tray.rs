@@ -3,17 +3,35 @@
 //! Лівий клік по іконці — знімок, правий — контекстне меню (знімок / вихід).
 
 use std::mem::size_of;
+use std::process::{Child, Command};
+use std::sync::Mutex;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+static SETTINGS_CHILD: Mutex<Option<Child>> = Mutex::new(None);
+
 const WM_TRAYICON: u32 = WM_APP + 1;
 const TRAY_ID: u32 = 1;
-const CMD_CAPTURE: usize = 1;
-const CMD_SETTINGS: usize = 2;
+pub const CMD_CAPTURE: usize = 1;
+pub const CMD_SETTINGS: usize = 2;
 const CMD_EXIT: usize = 3;
+
+/// Route a command through the running daemon's tray window so the daemon
+/// owns and tracks the spawned child process (e.g. Settings or Overlay).
+pub fn post_tray_command(cmd: usize) -> bool {
+    unsafe {
+        let Ok(hwnd) = FindWindowW(w!("PeekTrayWindow"), PCWSTR::null()) else {
+            return false;
+        };
+        if hwnd.is_invalid() {
+            return false;
+        }
+        PostMessageW(Some(hwnd), WM_COMMAND, WPARAM(cmd), LPARAM(0)).is_ok()
+    }
+}
 
 pub struct Tray {
     hwnd: HWND,
@@ -93,6 +111,7 @@ impl Tray {
 
 impl Drop for Tray {
     fn drop(&mut self) {
+        close_settings();
         unsafe {
             let _ = Shell_NotifyIconW(NIM_DELETE, &self.nid);
             if let Some(h) = self.custom_icon {
@@ -134,7 +153,10 @@ unsafe extern "system" fn tray_wndproc(
                 match wparam.0 & 0xffff {
                     CMD_CAPTURE => post_capture(hwnd),
                     CMD_SETTINGS => open_settings(),
-                    CMD_EXIT => PostQuitMessage(0),
+                    CMD_EXIT => {
+                        close_settings();
+                        PostQuitMessage(0);
+                    }
                     _ => {}
                 }
                 LRESULT(0)
@@ -145,8 +167,33 @@ unsafe extern "system" fn tray_wndproc(
 }
 
 fn open_settings() {
+    let mut guard = match SETTINGS_CHILD.lock() {
+        Ok(g) => g,
+        Err(e) => e.into_inner(),
+    };
+    if let Some(child) = guard.as_mut() {
+        if let Ok(None) = child.try_wait() {
+            // Settings window is already open; avoid spawning a duplicate.
+            return;
+        }
+        *guard = None;
+    }
+
     let current_exe = std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("peek.exe"));
-    let _ = std::process::Command::new(&current_exe).arg("--settings").spawn();
+    if let Ok(child) = Command::new(&current_exe).arg("--settings").spawn() {
+        *guard = Some(child);
+    }
+}
+
+fn close_settings() {
+    let mut guard = match SETTINGS_CHILD.lock() {
+        Ok(g) => g,
+        Err(e) => e.into_inner(),
+    };
+    if let Some(mut child) = guard.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
 /// Використовуємо той самий шлях, що й гаряча клавіша.

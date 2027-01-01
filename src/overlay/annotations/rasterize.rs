@@ -206,15 +206,7 @@ fn rasterize_text_gdi(
     font_size: f32,
     max_width: f32,
 ) {
-    let wrap_w = max_width.ceil().clamp(32.0, 4096.0);
-    let chars_per_line = (wrap_w / (font_size * 0.48)).max(1.0);
-    let est_lines: usize = text
-        .split('\n')
-        .map(|l| ((l.chars().count() as f32) / chars_per_line).ceil().max(1.0) as usize)
-        .sum::<usize>()
-        .max(1);
-    let est_w = (wrap_w as i32 + 16).clamp(32, 4096);
-    let est_h = ((est_lines as f32 * font_size * 1.45) as i32 + 16).clamp(24, 2048);
+    let wrap_w = max_width.ceil().clamp(32.0, 4096.0) as i32;
 
     unsafe {
         let hdc_screen = GetDC(None);
@@ -226,33 +218,6 @@ fn rasterize_text_gdi(
             let _ = ReleaseDC(None, hdc_screen);
             return;
         }
-
-        let bi = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: est_w,
-                biHeight: -est_h,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-
-        let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
-        let Ok(hbm) = CreateDIBSection(Some(hdc_mem), &bi, DIB_RGB_COLORS, &mut bits, None, 0)
-        else {
-            let _ = DeleteDC(hdc_mem);
-            let _ = ReleaseDC(None, hdc_screen);
-            return;
-        };
-
-        let old_bm = SelectObject(hdc_mem, hbm.into());
-
-        // Clear DIB to black (0)
-        let byte_len = (est_w * est_h * 4) as usize;
-        std::ptr::write_bytes(bits as *mut u8, 0, byte_len);
 
         let hfont = CreateFontW(
             -(font_size.round() as i32),
@@ -272,22 +237,60 @@ fn rasterize_text_gdi(
         );
         let old_font = SelectObject(hdc_mem, hfont.into());
 
+        let mut wide: Vec<u16> = text.encode_utf16().collect();
+        let draw_flags = DT_LEFT | DT_TOP | DT_NOPREFIX | DT_WORDBREAK | DT_EDITCONTROL;
+
+        // Measure the exact wrapped bounding box before allocating the DIB so lines never clip.
+        let mut calc_rc = windows::Win32::Foundation::RECT {
+            left: 0,
+            top: 0,
+            right: wrap_w,
+            bottom: 0,
+        };
+        DrawTextW(hdc_mem, &mut wide, &mut calc_rc, draw_flags | DT_CALCRECT);
+
+        let est_w = (calc_rc.right.max(wrap_w) + 8).clamp(32, 4096);
+        let est_h = (calc_rc.bottom + 8).clamp(24, 4096);
+
+        let bi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: est_w,
+                biHeight: -est_h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
+        let Ok(hbm) = CreateDIBSection(Some(hdc_mem), &bi, DIB_RGB_COLORS, &mut bits, None, 0)
+        else {
+            SelectObject(hdc_mem, old_font);
+            let _ = DeleteObject(hfont.into());
+            let _ = DeleteDC(hdc_mem);
+            let _ = ReleaseDC(None, hdc_screen);
+            return;
+        };
+
+        let old_bm = SelectObject(hdc_mem, hbm.into());
+
+        // Clear DIB to black (0)
+        let byte_len = (est_w * est_h * 4) as usize;
+        std::ptr::write_bytes(bits as *mut u8, 0, byte_len);
+
         SetBkMode(hdc_mem, TRANSPARENT);
         SetTextColor(hdc_mem, windows::Win32::Foundation::COLORREF(0x00FFFFFF));
 
-        let mut wide: Vec<u16> = text.encode_utf16().collect();
         let mut rc = windows::Win32::Foundation::RECT {
             left: 0,
             top: 0,
-            right: wrap_w as i32,
+            right: wrap_w,
             bottom: est_h,
         };
-        DrawTextW(
-            hdc_mem,
-            &mut wide,
-            &mut rc,
-            DT_LEFT | DT_TOP | DT_NOPREFIX | DT_WORDBREAK | DT_EDITCONTROL,
-        );
+        DrawTextW(hdc_mem, &mut wide, &mut rc, draw_flags);
 
         let _ = GdiFlush();
 

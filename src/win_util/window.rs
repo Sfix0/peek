@@ -3,7 +3,8 @@ use windows::core::{BOOL, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
+    ClientToScreen, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+    MONITORINFOEXW,
 };
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 use windows::Win32::System::Threading::{
@@ -26,6 +27,11 @@ const DWMWA_WINDOW_CORNER_PREFERENCE_ATTR: DWMWINDOWATTRIBUTE = DWMWINDOWATTRIBU
 /// Return the visual bounds of a window with a 1–2 px inset on non-maximized
 /// windows to exclude DWM's outer border/bleed-through pixels.
 pub fn get_window_visual_rect(hwnd: HWND) -> RECT {
+    get_window_rect_with_inset(hwnd, None)
+}
+
+/// Return the raw DWM extended frame bounds of a window, falling back to `GetWindowRect`.
+pub fn get_window_frame_rect(hwnd: HWND) -> RECT {
     unsafe {
         let mut rect = RECT::default();
         let res = DwmGetWindowAttribute(
@@ -37,18 +43,72 @@ pub fn get_window_visual_rect(hwnd: HWND) -> RECT {
         if res.is_err() {
             let _ = GetWindowRect(hwnd, &mut rect);
         }
+        rect
+    }
+}
+
+/// Return the visual bounds of a window with either the default DPI-based inset
+/// (`None` -> 1 px, or 2 px at DPI >= 120) or an explicit pixel inset (`Some(px)`).
+pub fn get_window_rect_with_inset(hwnd: HWND, inset_override: Option<i32>) -> RECT {
+    unsafe {
+        let mut rect = get_window_frame_rect(hwnd);
 
         let w = rect.right - rect.left;
         let h = rect.bottom - rect.top;
         if w > 10 && h > 10 && !IsZoomed(hwnd).as_bool() {
-            let dpi = GetDpiForWindow(hwnd);
-            let inset = if dpi >= 120 { 2 } else { 1 };
+            let inset = inset_override.unwrap_or_else(|| {
+                let dpi = GetDpiForWindow(hwnd);
+                if dpi >= 120 { 2 } else { 1 }
+            });
+            let max_inset = ((w.min(h) - 10) / 2).max(0);
+            let inset = inset.clamp(0, max_inset);
             rect.left += inset;
             rect.top += inset;
             rect.right -= inset;
             rect.bottom -= inset;
         }
         rect
+    }
+}
+
+/// Return the height of a standard Win32 titlebar in physical pixels if the
+/// window appears to use one. Returns `None` for custom/borderless titlebars
+/// (e.g. Chrome, VS Code, Electron, Discord) so callers ignore titlebar cropping.
+pub fn get_standard_titlebar_height(hwnd: HWND, frame_rect: RECT) -> Option<i32> {
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            return None;
+        }
+        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        if (style & WS_CAPTION.0) != WS_CAPTION.0 {
+            return None;
+        }
+
+        let mut client_rect = RECT::default();
+        if GetClientRect(hwnd, &mut client_rect).is_err() {
+            return None;
+        }
+        let mut top_left = POINT { x: 0, y: 0 };
+        if !ClientToScreen(hwnd, &mut top_left).as_bool() {
+            return None;
+        }
+
+        let dpi = GetDpiForWindow(hwnd);
+        let scale = if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 };
+
+        let title_h = top_left.y - frame_rect.top;
+        let min_standard = (18.0 * scale) as i32;
+        let max_standard = (64.0 * scale) as i32;
+        let win_h = frame_rect.bottom - frame_rect.top;
+
+        // Custom titlebars (WM_NCCALCSIZE) typically push the client area all
+        // the way to the top edge (title_h near 0) or claim an abnormally tall
+        // non-client band. Ignore those windows rather than cutting off UI.
+        if title_h >= min_standard && title_h <= max_standard && title_h < win_h / 2 {
+            Some(title_h)
+        } else {
+            None
+        }
     }
 }
 
@@ -98,89 +158,7 @@ pub fn enable_dpi_awareness() {
     }
 }
 
-static mut PREV_WNDPROC: Option<WNDPROC> = None;
 static mut OVERLAY_BOUNDS: [i32; 4] = [0, 0, 0, 0];
-
-unsafe extern "system" fn overlay_wndproc(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    match msg {
-        WM_NCHITTEST => LRESULT(HTCLIENT as isize),
-        WM_SYSCOMMAND => {
-            let cmd = wparam.0 as u32 & 0xFFF0;
-            if cmd == SC_MOVE || cmd == SC_SIZE || cmd == SC_MAXIMIZE || cmd == SC_MINIMIZE {
-                LRESULT(0)
-            } else {
-                unsafe {
-                    if let Some(prev) = PREV_WNDPROC {
-                        CallWindowProcW(prev, hwnd, msg, wparam, lparam)
-                    } else {
-                        DefWindowProcW(hwnd, msg, wparam, lparam)
-                    }
-                }
-            }
-        }
-        WM_WINDOWPOSCHANGING => {
-            unsafe {
-                let wp = &mut *(lparam.0 as *mut WINDOWPOS);
-                wp.x = OVERLAY_BOUNDS[0];
-                wp.y = OVERLAY_BOUNDS[1];
-                wp.cx = OVERLAY_BOUNDS[2];
-                wp.cy = OVERLAY_BOUNDS[3];
-                wp.flags &= !SWP_NOMOVE;
-                wp.flags &= !SWP_NOSIZE;
-            }
-            LRESULT(0)
-        }
-        _ => unsafe {
-            if let Some(prev) = PREV_WNDPROC {
-                CallWindowProcW(prev, hwnd, msg, wparam, lparam)
-            } else {
-                DefWindowProcW(hwnd, msg, wparam, lparam)
-            }
-        },
-    }
-}
-
-/// Locks the overlay window to prevent moving, dragging, snapping, or resizing.
-pub fn lock_overlay_window(hwnd: HWND, vx: i32, vy: i32, vw: u32, vh: u32) {
-    unsafe {
-        OVERLAY_BOUNDS = [vx, vy, vw as i32, vh as i32];
-
-        let mut style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
-        style &= !(WS_CAPTION.0
-            | WS_THICKFRAME.0
-            | WS_MINIMIZEBOX.0
-            | WS_MAXIMIZEBOX.0
-            | WS_SYSMENU.0);
-        style |= WS_POPUP.0 | WS_VISIBLE.0;
-        let _ = SetWindowLongW(hwnd, GWL_STYLE, style as i32);
-
-        let mut ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
-        ex_style |= WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0;
-        let _ = SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style as i32);
-
-        let _ = SetWindowPos(
-            hwnd,
-            Some(HWND_TOPMOST),
-            vx,
-            vy,
-            vw as i32,
-            vh as i32,
-            SWP_FRAMECHANGED | SWP_SHOWWINDOW,
-        );
-
-        let old_proc = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, overlay_wndproc as *const () as isize);
-        if old_proc != 0 && old_proc != overlay_wndproc as *const () as isize {
-            PREV_WNDPROC = Some(std::mem::transmute::<isize, WNDPROC>(old_proc));
-        }
-
-        focus_window(hwnd);
-    }
-}
 
 /// Actively bring the overlay window to the foreground and give it keyboard focus,
 /// even when launched from a background daemon process.
@@ -216,6 +194,12 @@ pub fn focus_window(hwnd: HWND) {
 }
 
 /// Show or hide the overlay window (used when opening native modal dialogs).
+pub fn set_overlay_bounds(vx: i32, vy: i32, vw: u32, vh: u32) {
+    unsafe {
+        OVERLAY_BOUNDS = [vx, vy, vw as i32, vh as i32];
+    }
+}
+
 pub fn set_overlay_visible(hwnd: HWND, visible: bool) {
     unsafe {
         if visible {

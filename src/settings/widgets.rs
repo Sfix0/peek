@@ -712,6 +712,7 @@ pub fn custom_slider(
     value: &mut u8,
     min: u8,
     max: u8,
+    unit: &str,
     p: &ThemePalette,
 ) -> bool {
     let mut changed = false;
@@ -760,13 +761,13 @@ pub fn custom_slider(
         ui.painter().circle_filled(thumb_center, thumb_r, Color32::WHITE);
 
         // Value badge
-        let badge_rect = ui.allocate_exact_size(Vec2::new(46.0, 24.0), Sense::hover()).0;
+        let badge_rect = ui.allocate_exact_size(Vec2::new(52.0, 24.0), Sense::hover()).0;
         ui.painter()
             .rect_filled(badge_rect, CornerRadius::same(7), p.bg_control);
         ui.painter().text(
             badge_rect.center(),
             egui::Align2::CENTER_CENTER,
-            format!("{}%", *value),
+            format!("{}{}", *value, unit),
             egui::FontId::proportional(12.0),
             if active {
                 p.text_primary

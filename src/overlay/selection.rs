@@ -57,6 +57,75 @@ impl ScreenshotOverlay {
         None
     }
 
+    /// Compute the snapped window rect with configured inset and optional
+    /// standard Win32 titlebar cropping (ignored for custom titlebars).
+    pub(super) fn adjusted_window_rect(&self, win: &crate::win_util::WindowInfo) -> Rect {
+        let inset_override = if self.config.window_inset_mode.eq_ignore_ascii_case("manual") {
+            Some(self.config.window_inset_px as i32)
+        } else {
+            None
+        };
+        let frame_rect = crate::win_util::get_window_frame_rect(win.hwnd);
+        let mut rect = crate::win_util::get_window_rect_with_inset(win.hwnd, inset_override);
+
+        if self.config.crop_titlebar {
+            if let Some(title_h) = crate::win_util::get_standard_titlebar_height(win.hwnd, frame_rect)
+            {
+                let target_top = frame_rect.top + title_h;
+                if target_top > rect.top && target_top + 10 < rect.bottom {
+                    rect.top = target_top;
+                }
+            }
+        }
+
+        let p0 = self.virt_to_egui(rect.left, rect.top);
+        let p1 = self.virt_to_egui(rect.right, rect.bottom);
+        Rect::from_min_max(p0, p1)
+    }
+
+    /// Resolve the corner radius (in physical pixels) to apply to `rect`.
+    pub(super) fn resolve_corner_radius(&self, rect: Rect) -> f32 {
+        match self.config.window_corner_mode.to_ascii_lowercase().as_str() {
+            "none" | "off" => 0.0,
+            "custom" => self.config.window_corner_radius as f32,
+            _ => {
+                // "auto": use Windows 11 DWM corner radius when selection matches a snapped window.
+                if let Some(win) = &self.snapped_window {
+                    let expected = self.adjusted_window_rect(win);
+                    let raw_p0 = self.virt_to_egui(win.rect[0], win.rect[1]);
+                    let raw_p1 = self.virt_to_egui(win.rect[2], win.rect[3]);
+                    let matches_adjusted = (rect.min.x - expected.min.x).abs() <= 2.0
+                        && (rect.min.y - expected.min.y).abs() <= 2.0
+                        && (rect.max.x - expected.max.x).abs() <= 2.0
+                        && (rect.max.y - expected.max.y).abs() <= 2.0;
+                    let matches_raw = (rect.min.x - raw_p0.x).abs() <= 2.0
+                        && (rect.min.y - raw_p0.y).abs() <= 2.0
+                        && (rect.max.x - raw_p1.x).abs() <= 2.0
+                        && (rect.max.y - raw_p1.y).abs() <= 2.0;
+                    if matches_adjusted || matches_raw {
+                        return crate::win_util::get_window_corner_radius(win.hwnd);
+                    }
+                }
+                0.0
+            }
+        }
+    }
+
+    /// Apply configured rounded-corner masking or automatic corner-color fill to `img`.
+    pub(super) fn apply_corner_style(&self, img: &mut RgbaImage, rect: Rect, is_jpg: bool) {
+        let radius = self.resolve_corner_radius(rect);
+        if radius <= 0.5 {
+            return;
+        }
+        let auto_color = self.config.window_corner_fill.eq_ignore_ascii_case("auto_color")
+            || self.config.window_corner_fill.eq_ignore_ascii_case("color");
+        if is_jpg && !auto_color {
+            // JPG has no alpha channel; avoid altering corner pixels when fill is transparent.
+            return;
+        }
+        mask_rounded_corners_with_auto_color(img, radius, auto_color);
+    }
+
     pub(super) fn crop_selection_image(&self, rect: Rect) -> Option<RgbaImage> {
         let (vx0, vy0) = self.egui_to_virt(rect.min);
         let (vx1, vy1) = self.egui_to_virt(rect.max);
@@ -107,7 +176,64 @@ impl ScreenshotOverlay {
 
 /// Mask out the four corners of a captured window image using anti-aliased
 /// rounded-rectangle alpha so PNG exports have clean transparent corners.
+#[allow(dead_code)]
 pub(super) fn mask_rounded_corners(img: &mut RgbaImage, radius: f32) {
+    mask_rounded_corners_with_auto_color(img, radius, false);
+}
+
+/// Sample the average interior color near a given rounded corner (`cx, cy`
+/// center inside the image) so each corner blends seamlessly with the adjacent
+/// window chrome (e.g. dark titlebar on top, light footer on bottom).
+fn sample_corner_color(img: &RgbaImage, x0: u32, y0: u32, corner_span: u32, cx: f32, cy: f32, r: f32) -> [u8; 3] {
+    let mut sum_r: u64 = 0;
+    let mut sum_g: u64 = 0;
+    let mut sum_b: u64 = 0;
+    let mut count: u64 = 0;
+    let inner_lo = (r - 4.0).max(0.0);
+    let inner_hi = (r - 1.0).max(0.5);
+
+    for dy in 0..corner_span {
+        let py = y0 + dy;
+        for dx in 0..corner_span {
+            let px = x0 + dx;
+            let ox = (px as f32 + 0.5) - cx;
+            let oy = (py as f32 + 0.5) - cy;
+            let in_outer = (x0 == 0 && ox < 0.0 || x0 > 0 && ox > 0.0)
+                && (y0 == 0 && oy < 0.0 || y0 > 0 && oy > 0.0);
+            if !in_outer {
+                continue;
+            }
+            let dist = (ox * ox + oy * oy).sqrt();
+            if dist >= inner_lo && dist <= inner_hi {
+                let p = img.get_pixel(px, py);
+                sum_r += p[0] as u64;
+                sum_g += p[1] as u64;
+                sum_b += p[2] as u64;
+                count += 1;
+            }
+        }
+    }
+
+    if count == 0 {
+        let sx = cx.clamp(0.0, img.width().saturating_sub(1) as f32) as u32;
+        let sy = cy.clamp(0.0, img.height().saturating_sub(1) as f32) as u32;
+        let p = img.get_pixel(sx, sy);
+        return [p[0], p[1], p[2]];
+    }
+    [
+        (sum_r / count) as u8,
+        (sum_g / count) as u8,
+        (sum_b / count) as u8,
+    ]
+}
+
+/// Mask out the four corners of an image with either transparency (`auto_color == false`)
+/// or an anti-aliased per-corner color sampled from the window interior (`auto_color == true`).
+pub(super) fn mask_rounded_corners_with_auto_color(
+    img: &mut RgbaImage,
+    radius: f32,
+    auto_color: bool,
+) {
     if radius <= 0.5 {
         return;
     }
@@ -124,11 +250,15 @@ pub(super) fn mask_rounded_corners(img: &mut RgbaImage, radius: f32) {
     ];
 
     for (x0, y0, cx, cy) in corners {
+        let fill_rgb = if auto_color {
+            Some(sample_corner_color(img, x0, y0, corner_span, cx, cy, r))
+        } else {
+            None
+        };
         for dy in 0..corner_span {
             let py = y0 + dy;
             for dx in 0..corner_span {
                 let px = x0 + dx;
-                // Only pixels in the outer quadrant relative to (cx, cy) are rounded.
                 let ox = (px as f32 + 0.5) - cx;
                 let oy = (py as f32 + 0.5) - cy;
                 let in_outer = (x0 == 0 && ox < 0.0 || x0 > 0 && ox > 0.0)
@@ -137,11 +267,21 @@ pub(super) fn mask_rounded_corners(img: &mut RgbaImage, radius: f32) {
                     continue;
                 }
                 let dist = (ox * ox + oy * oy).sqrt();
-                if dist > r + 0.5 {
-                    img.get_pixel_mut(px, py)[3] = 0;
-                } else if dist > r - 0.5 {
-                    let cov = (r + 0.5 - dist).clamp(0.0, 1.0);
-                    let p = img.get_pixel_mut(px, py);
+                if dist <= r - 0.5 {
+                    continue;
+                }
+                let cov = if dist > r + 0.5 {
+                    0.0
+                } else {
+                    (r + 0.5 - dist).clamp(0.0, 1.0)
+                };
+                let p = img.get_pixel_mut(px, py);
+                if let Some([fr, fg, fb]) = fill_rgb {
+                    p[0] = (p[0] as f32 * cov + fr as f32 * (1.0 - cov)).round() as u8;
+                    p[1] = (p[1] as f32 * cov + fg as f32 * (1.0 - cov)).round() as u8;
+                    p[2] = (p[2] as f32 * cov + fb as f32 * (1.0 - cov)).round() as u8;
+                    p[3] = 255;
+                } else {
                     p[3] = (p[3] as f32 * cov).round() as u8;
                 }
             }

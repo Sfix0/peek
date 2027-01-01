@@ -8,7 +8,7 @@ use crate::config::Config;
 use crate::i18n;
 use crate::icons::{
     ICON_BOOK_OPEN, ICON_CHECK, ICON_FILE_TEXT, ICON_FOLDER, ICON_INFO, ICON_KEYBOARD,
-    ICON_SCISSORS, ICON_SETTINGS,
+    ICON_SCISSORS, ICON_SETTINGS, ICON_SQUARE,
 };
 use crate::win_util::{is_autostart_enabled, is_windows_dark_theme, set_autostart};
 use eframe::egui::{
@@ -27,6 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW};
 enum SettingsTab {
     General,
     Capture,
+    Window,
     Hotkeys,
     Saving,
     Logs,
@@ -55,6 +56,13 @@ pub struct SettingsApp {
     auto_copy: bool,
     run_as_admin: bool,
     debug_log: bool,
+    window_inset_mode: String,
+    window_inset_px: u8,
+    window_corner_mode: String,
+    window_corner_radius: u8,
+    window_corner_fill: String,
+    apply_corners_on_copy: bool,
+    crop_titlebar: bool,
     autostart: bool,
     saved_autostart: bool,
     theme: String,
@@ -147,6 +155,27 @@ impl SettingsApp {
             auto_copy: config.auto_copy_on_double_click,
             run_as_admin: config.run_as_admin,
             debug_log: config.debug_log,
+            window_inset_mode: if config.window_inset_mode.eq_ignore_ascii_case("manual") {
+                "manual".to_string()
+            } else {
+                "auto".to_string()
+            },
+            window_inset_px: config.window_inset_px.clamp(0, 20),
+            window_corner_mode: match config.window_corner_mode.to_ascii_lowercase().as_str() {
+                "none" | "off" => "none".to_string(),
+                "custom" => "custom".to_string(),
+                _ => "auto".to_string(),
+            },
+            window_corner_radius: config.window_corner_radius.clamp(0, 32),
+            window_corner_fill: if config.window_corner_fill.eq_ignore_ascii_case("auto_color")
+                || config.window_corner_fill.eq_ignore_ascii_case("color")
+            {
+                "auto_color".to_string()
+            } else {
+                "transparent".to_string()
+            },
+            apply_corners_on_copy: config.apply_corners_on_copy,
+            crop_titlebar: config.crop_titlebar,
             autostart,
             saved_autostart: autostart,
             theme: match config.theme.as_str() {
@@ -219,6 +248,13 @@ impl SettingsApp {
         self.config.auto_copy_on_double_click = self.auto_copy;
         self.config.run_as_admin = self.run_as_admin;
         self.config.debug_log = self.debug_log;
+        self.config.window_inset_mode = self.window_inset_mode.clone();
+        self.config.window_inset_px = self.window_inset_px.clamp(0, 20);
+        self.config.window_corner_mode = self.window_corner_mode.clone();
+        self.config.window_corner_radius = self.window_corner_radius.clamp(0, 32);
+        self.config.window_corner_fill = self.window_corner_fill.clone();
+        self.config.apply_corners_on_copy = self.apply_corners_on_copy;
+        self.config.crop_titlebar = self.crop_titlebar;
         crate::win_util::set_log_enabled(self.debug_log);
         self.config.theme = self.theme.clone();
         self.config.language = self.language.clone();
@@ -319,6 +355,14 @@ impl SettingsApp {
             || self.auto_copy != self.config.auto_copy_on_double_click
             || self.run_as_admin != self.config.run_as_admin
             || self.debug_log != self.config.debug_log
+            || self.window_inset_mode != self.config.window_inset_mode
+            || self.window_inset_px.clamp(0, 20) != self.config.window_inset_px.clamp(0, 20)
+            || self.window_corner_mode != self.config.window_corner_mode
+            || self.window_corner_radius.clamp(0, 32)
+                != self.config.window_corner_radius.clamp(0, 32)
+            || self.window_corner_fill != self.config.window_corner_fill
+            || self.apply_corners_on_copy != self.config.apply_corners_on_copy
+            || self.crop_titlebar != self.config.crop_titlebar
             || self.autostart != self.saved_autostart
             || self.theme != self.config.theme
             || self.language != cfg_lang
@@ -447,6 +491,7 @@ impl eframe::App for SettingsApp {
                 let nav_items = [
                     (SettingsTab::General, ICON_SETTINGS, t.set_nav_general),
                     (SettingsTab::Capture, ICON_SCISSORS, t.set_nav_capture),
+                    (SettingsTab::Window, ICON_SQUARE, t.set_nav_window),
                     (SettingsTab::Hotkeys, ICON_KEYBOARD, t.set_nav_hotkeys),
                     (SettingsTab::Saving, ICON_FOLDER, t.set_nav_saving),
                     (SettingsTab::Logs, ICON_FILE_TEXT, t.set_nav_logs),
@@ -550,26 +595,59 @@ impl eframe::App for SettingsApp {
                     }),
             )
             .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        Frame::NONE
-                            .inner_margin(Margin {
-                                left: 0,
-                                right: 14,
-                                top: 0,
-                                bottom: 0,
-                            })
-                            .show(ui, |ui| match self.active_tab {
-                                SettingsTab::General => self.render_general_tab(ui, &ctx, &t, &p),
-                                SettingsTab::Capture => self.render_capture_tab(ui, &t, &p),
-                                SettingsTab::Hotkeys => self.render_hotkeys_tab(ui, &ctx, &t, &p),
-                                SettingsTab::Saving => self.render_saving_tab(ui, &t, &p),
-                                SettingsTab::Logs => self.render_logs_tab(ui, &t, &p),
-                                SettingsTab::Guide => self.render_guide_tab(ui, &t, &p),
-                                SettingsTab::About => self.render_about_tab(ui, &ctx, &t, &p),
-                            });
-                    });
+                if self.active_tab == SettingsTab::Window {
+                    Frame::NONE
+                        .inner_margin(Margin {
+                            left: 0,
+                            right: 14,
+                            top: 0,
+                            bottom: 8,
+                        })
+                        .show(ui, |ui| {
+                            self.render_window_header_and_preview(ui, &t, &p);
+                        });
+                    egui::ScrollArea::vertical()
+                        .id_salt("window_tab_scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            Frame::NONE
+                                .inner_margin(Margin {
+                                    left: 0,
+                                    right: 14,
+                                    top: 4,
+                                    bottom: 0,
+                                })
+                                .show(ui, |ui| {
+                                    self.render_window_controls(ui, &t, &p);
+                                });
+                        });
+                } else {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            Frame::NONE
+                                .inner_margin(Margin {
+                                    left: 0,
+                                    right: 14,
+                                    top: 0,
+                                    bottom: 0,
+                                })
+                                .show(ui, |ui| match self.active_tab {
+                                    SettingsTab::General => {
+                                        self.render_general_tab(ui, &ctx, &t, &p)
+                                    }
+                                    SettingsTab::Capture => self.render_capture_tab(ui, &t, &p),
+                                    SettingsTab::Window => {}
+                                    SettingsTab::Hotkeys => {
+                                        self.render_hotkeys_tab(ui, &ctx, &t, &p)
+                                    }
+                                    SettingsTab::Saving => self.render_saving_tab(ui, &t, &p),
+                                    SettingsTab::Logs => self.render_logs_tab(ui, &t, &p),
+                                    SettingsTab::Guide => self.render_guide_tab(ui, &t, &p),
+                                    SettingsTab::About => self.render_about_tab(ui, &ctx, &t, &p),
+                                });
+                        });
+                }
             });
     }
 }

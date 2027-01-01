@@ -1,5 +1,6 @@
 use super::log::debug_log;
 use image::RgbaImage;
+use std::time::Instant;
 use windows::core::Interface;
 use windows::Win32::Graphics::Direct3D::{
     D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
@@ -16,8 +17,8 @@ use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_MODE_ROTATION_ROTATE90, DXGI_SAMPLE_DESC,
 };
 use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory1, IDXGIFactory1, IDXGIOutput1, IDXGIOutputDuplication, IDXGIResource,
-    DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO,
+    CreateDXGIFactory1, IDXGIDevice, IDXGIFactory1, IDXGIOutput1, IDXGIOutputDuplication,
+    IDXGIResource, DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
@@ -25,10 +26,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 /// Capture the entire virtual desktop using the DXGI Desktop Duplication API.
 ///
+/// When `shared` is provided, reuses the caller's `ID3D11Device` /
+/// `ID3D11DeviceContext` for any output attached to the same GPU adapter,
+/// avoiding the ~125 ms `D3D11CreateDevice` overhead per screenshot.
+///
 /// Returns `None` if DXGI duplication is unavailable, access is lost (e.g. legacy
 /// exclusive fullscreen or UAC prompt), or any attached monitor cannot be read,
 /// allowing the caller to fall back to GDI `BitBlt`.
-pub fn capture_desktop_dxgi() -> Option<(RgbaImage, i32, i32, u32, u32)> {
+pub fn capture_desktop_dxgi(
+    shared: Option<(&ID3D11Device, &ID3D11DeviceContext)>,
+) -> Option<(RgbaImage, i32, i32, u32, u32)> {
     unsafe {
         let vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
         let vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
@@ -39,14 +46,29 @@ pub fn capture_desktop_dxgi() -> Option<(RgbaImage, i32, i32, u32, u32)> {
             return None;
         }
 
+        let shared_luid = shared.and_then(|(dev, _)| {
+            let dxgi_dev: IDXGIDevice = dev.cast().ok()?;
+            let adapter = dxgi_dev.GetAdapter().ok()?;
+            let desc = adapter.GetDesc().ok()?;
+            Some((desc.AdapterLuid.LowPart, desc.AdapterLuid.HighPart))
+        });
+
+        let t_total = Instant::now();
         let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
+        let t_factory = t_total.elapsed().as_secs_f64() * 1000.0;
         let mut out_pixels = vec![0u8; (vw as usize) * (vh as usize) * 4];
         let mut attached_outputs = 0usize;
         let mut captured_outputs = 0usize;
+        debug_log(&format!("dxgi[t]: CreateDXGIFactory1 = {t_factory:.2} ms"));
 
         let mut adapter_idx = 0u32;
         while let Ok(adapter) = factory.EnumAdapters1(adapter_idx) {
             adapter_idx += 1;
+
+            let adapter_luid = adapter
+                .GetDesc1()
+                .ok()
+                .map(|d| (d.AdapterLuid.LowPart, d.AdapterLuid.HighPart));
 
             let mut device_opt: Option<ID3D11Device> = None;
             let mut context_opt: Option<ID3D11DeviceContext> = None;
@@ -64,8 +86,21 @@ pub fn capture_desktop_dxgi() -> Option<(RgbaImage, i32, i32, u32, u32)> {
                 }
                 attached_outputs += 1;
 
-                // Lazily create a D3D11 device on this adapter once we see an attached output.
+                // Reuse the caller's device when it lives on this adapter;
+                // otherwise lazily create one.
                 if device_opt.is_none() {
+                    if let (Some((s_dev, s_ctx)), Some(s_luid), Some(a_luid)) =
+                        (shared, shared_luid, adapter_luid)
+                    {
+                        if s_luid == a_luid {
+                            device_opt = Some(s_dev.clone());
+                            context_opt = Some(s_ctx.clone());
+                            debug_log("dxgi[t]: reusing shared D3D11Device");
+                        }
+                    }
+                }
+                if device_opt.is_none() {
+                    let t_dev = Instant::now();
                     let feature_levels = [D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0];
                     let mut device: Option<ID3D11Device> = None;
                     let mut context: Option<ID3D11DeviceContext> = None;
@@ -80,10 +115,14 @@ pub fn capture_desktop_dxgi() -> Option<(RgbaImage, i32, i32, u32, u32)> {
                         None,
                         Some(&mut context),
                     );
-                if hr.is_err() {
-                    debug_log(&format!("dxgi: D3D11CreateDevice failed: {:?}", hr));
-                    return None;
-                }
+                    debug_log(&format!(
+                        "dxgi[t]: D3D11CreateDevice = {:.2} ms",
+                        t_dev.elapsed().as_secs_f64() * 1000.0
+                    ));
+                    if hr.is_err() {
+                        debug_log(&format!("dxgi: D3D11CreateDevice failed: {:?}", hr));
+                        return None;
+                    }
                     device_opt = device;
                     context_opt = context;
                 }
@@ -98,6 +137,7 @@ pub fn capture_desktop_dxgi() -> Option<(RgbaImage, i32, i32, u32, u32)> {
                         return None;
                     }
                 };
+                let t_dupl = Instant::now();
                 let dupl: IDXGIOutputDuplication = match output1.DuplicateOutput(device) {
                     Ok(d) => d,
                     Err(e) => {
@@ -105,6 +145,10 @@ pub fn capture_desktop_dxgi() -> Option<(RgbaImage, i32, i32, u32, u32)> {
                         return None;
                     }
                 };
+                debug_log(&format!(
+                    "dxgi[t]: DuplicateOutput = {:.2} ms",
+                    t_dupl.elapsed().as_secs_f64() * 1000.0
+                ));
 
                 let ok = capture_single_output(
                     device,
@@ -155,17 +199,19 @@ unsafe fn capture_single_output(
 
         for attempt in 0..8 {
             let timeout_ms = if attempt == 0 { 150 } else { 80 };
+            let t_acq = Instant::now();
             match dupl.AcquireNextFrame(timeout_ms, &mut frame_info, &mut resource_opt) {
                 Ok(()) => {
+                    let acq_ms = t_acq.elapsed().as_secs_f64() * 1000.0;
                     if frame_info.LastPresentTime != 0 && resource_opt.is_some() {
                         debug_log(&format!(
-                            "dxgi: attempt {attempt} acquired frame (LastPresentTime={})",
+                            "dxgi[t]: AcquireNextFrame attempt {attempt} = {acq_ms:.2} ms (LastPresentTime={})",
                             frame_info.LastPresentTime
                         ));
                         break;
                     }
                     debug_log(&format!(
-                        "dxgi: attempt {attempt} had LastPresentTime={}, resource_some={}, retrying",
+                        "dxgi[t]: AcquireNextFrame attempt {attempt} = {acq_ms:.2} ms (LastPresentTime={}, resource_some={}, retrying)",
                         frame_info.LastPresentTime,
                         resource_opt.is_some()
                     ));
@@ -173,7 +219,10 @@ unsafe fn capture_single_output(
                     let _ = dupl.ReleaseFrame();
                 }
                 Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => {
-                    debug_log(&format!("dxgi: AcquireNextFrame attempt {attempt} timed out"));
+                    debug_log(&format!(
+                        "dxgi[t]: AcquireNextFrame attempt {attempt} timed out after {:.2} ms",
+                        t_acq.elapsed().as_secs_f64() * 1000.0
+                    ));
                     continue;
                 }
                 Err(e) => {
@@ -229,6 +278,7 @@ unsafe fn capture_single_output(
                 return false;
             };
 
+            let t_copy = Instant::now();
             context.CopyResource(&staging, &src_tex);
 
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
@@ -238,6 +288,8 @@ unsafe fn capture_single_output(
             {
                 return false;
             }
+            let copy_map_ms = t_copy.elapsed().as_secs_f64() * 1000.0;
+            let t_convert = Instant::now();
 
             let tex_w = src_desc.Width as usize;
             let tex_h = src_desc.Height as usize;
@@ -321,7 +373,11 @@ unsafe fn capture_single_output(
                 }
             }
 
+            let convert_ms = t_convert.elapsed().as_secs_f64() * 1000.0;
             context.Unmap(&staging, 0);
+            debug_log(&format!(
+                "dxgi[t]: CopyResource+Map = {copy_map_ms:.2} ms, CPU_convert = {convert_ms:.2} ms"
+            ));
             true
         })();
 

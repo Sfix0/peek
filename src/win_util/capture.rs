@@ -24,12 +24,26 @@ use super::log::debug_log;
 /// windows, HDR, and borderless/flip-model games), and falls back to GDI `BitBlt`
 /// if DXGI is unavailable, access is lost, or returns an all-black frame.
 pub fn capture_desktop(include_cursor: bool) -> Option<(RgbaImage, i32, i32, u32, u32)> {
+    capture_desktop_with_d3d11(include_cursor, None)
+}
+
+/// Same as `capture_desktop`, but optionally reuses an existing `ID3D11Device` /
+/// `ID3D11DeviceContext` so DXGI capture skips per-shot device creation.
+pub fn capture_desktop_with_d3d11(
+    include_cursor: bool,
+    shared: Option<(
+        &windows::Win32::Graphics::Direct3D11::ID3D11Device,
+        &windows::Win32::Graphics::Direct3D11::ID3D11DeviceContext,
+    )>,
+) -> Option<(RgbaImage, i32, i32, u32, u32)> {
     debug_log(&format!("capture_desktop: start (include_cursor={include_cursor})"));
-    match super::dxgi_capture::capture_desktop_dxgi() {
+    match super::dxgi_capture::capture_desktop_dxgi(shared) {
         Some((mut img, vx, vy, vw, vh)) => {
+            let t_black = Instant::now();
             let black = is_all_black(&img);
+            let black_ms = t_black.elapsed().as_secs_f64() * 1000.0;
             debug_log(&format!(
-                "capture_desktop: DXGI returned {vw}x{vh} at ({vx},{vy}), all_black={black}"
+                "capture_desktop: DXGI returned {vw}x{vh} at ({vx},{vy}), all_black={black} (check={black_ms:.2} ms)"
             ));
             if !black {
                 if include_cursor {

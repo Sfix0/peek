@@ -7,7 +7,9 @@ use super::SettingsApp;
 use crate::config::Config;
 use crate::i18n::{self, Strings};
 use crate::win_util::{poll_pressed_key, prompt_select_folder, snapshot_key_states};
-use eframe::egui::{self, Align, CornerRadius, Frame, Layout, Margin, RichText, Stroke, Vec2};
+use eframe::egui::{
+    self, Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke, Vec2,
+};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -570,7 +572,7 @@ impl SettingsApp {
                     200.0,
                     p,
                     |ui| {
-                        if custom_slider(ui, "jpeg_q", &mut self.jpeg_quality, 10, 100, p) {
+                        if custom_slider(ui, "jpeg_q", &mut self.jpeg_quality, 10, 100, "%", p) {
                             self.saved_notice = false;
                         }
                     },
@@ -883,5 +885,472 @@ impl SettingsApp {
                 });
             }
         });
+    }
+
+    pub(super) fn render_window_header_and_preview(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &Strings,
+        p: &ThemePalette,
+    ) {
+        ui.label(
+            RichText::new(t.set_nav_window)
+                .size(20.0)
+                .color(p.text_primary)
+                .strong(),
+        );
+        ui.label(
+            RichText::new(t.set_window_sub)
+                .size(12.5)
+                .color(p.text_secondary),
+        );
+        ui.add_space(10.0);
+
+        // Pinned live visual preview card
+        card_frame(p).show(ui, |ui| {
+            self.paint_window_preview(ui, t, p);
+        });
+    }
+
+    pub(super) fn render_window_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &Strings,
+        p: &ThemePalette,
+    ) {
+        // Window inset & titlebar card
+        card_frame(p).show(ui, |ui| {
+            setting_row(
+                ui,
+                t.set_win_inset_mode,
+                Some(t.set_win_inset_mode_sub),
+                170.0,
+                p,
+                |ui| {
+                    if segmented_control(
+                        ui,
+                        "win_inset_seg",
+                        &mut self.window_inset_mode,
+                        &[
+                            ("auto", t.set_win_mode_auto),
+                            ("manual", t.set_win_mode_manual),
+                        ],
+                        p,
+                    ) {
+                        self.saved_notice = false;
+                    }
+                },
+            );
+            if self.window_inset_mode == "manual" {
+                row_divider(ui, p);
+                setting_row(
+                    ui,
+                    t.set_win_inset_px,
+                    Some(t.set_win_inset_px_sub),
+                    200.0,
+                    p,
+                    |ui| {
+                        if custom_slider(
+                            ui,
+                            "win_inset_sl",
+                            &mut self.window_inset_px,
+                            0,
+                            20,
+                            " px",
+                            p,
+                        ) {
+                            self.saved_notice = false;
+                        }
+                    },
+                );
+            }
+            row_divider(ui, p);
+            setting_row(
+                ui,
+                t.set_win_crop_titlebar,
+                Some(t.set_win_crop_titlebar_sub),
+                70.0,
+                p,
+                |ui| {
+                    if toggle_switch(ui, "sw_crop_titlebar", &mut self.crop_titlebar, p).changed() {
+                        self.saved_notice = false;
+                    }
+                },
+            );
+        });
+
+        ui.add_space(12.0);
+
+        // Corners & fill card
+        card_frame(p).show(ui, |ui| {
+            setting_row(
+                ui,
+                t.set_win_corner_mode,
+                Some(t.set_win_corner_mode_sub),
+                230.0,
+                p,
+                |ui| {
+                    if segmented_control(
+                        ui,
+                        "win_corner_seg",
+                        &mut self.window_corner_mode,
+                        &[
+                            ("auto", t.set_win_mode_auto),
+                            ("none", t.set_win_mode_none),
+                            ("custom", t.set_win_mode_custom),
+                        ],
+                        p,
+                    ) {
+                        self.saved_notice = false;
+                    }
+                },
+            );
+            if self.window_corner_mode == "custom" {
+                row_divider(ui, p);
+                setting_row(
+                    ui,
+                    t.set_win_corner_radius,
+                    Some(t.set_win_corner_radius_sub),
+                    200.0,
+                    p,
+                    |ui| {
+                        if custom_slider(
+                            ui,
+                            "win_corner_sl",
+                            &mut self.window_corner_radius,
+                            0,
+                            32,
+                            " px",
+                            p,
+                        ) {
+                            self.saved_notice = false;
+                        }
+                    },
+                );
+            }
+            row_divider(ui, p);
+            setting_row(
+                ui,
+                t.set_win_corner_fill,
+                Some(t.set_win_corner_fill_sub),
+                180.0,
+                p,
+                |ui| {
+                    if segmented_control(
+                        ui,
+                        "win_fill_seg",
+                        &mut self.window_corner_fill,
+                        &[
+                            ("transparent", t.set_win_fill_transparent),
+                            ("auto_color", t.set_win_fill_color),
+                        ],
+                        p,
+                    ) {
+                        self.saved_notice = false;
+                    }
+                },
+            );
+            if self.image_format == "jpg" && self.window_corner_fill == "transparent" {
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(t.set_win_fill_jpg_note)
+                        .size(11.5)
+                        .color(Color32::from_rgb(251, 146, 60)),
+                );
+            }
+            row_divider(ui, p);
+            setting_row(
+                ui,
+                t.set_win_apply_on_copy,
+                Some(t.set_win_apply_on_copy_sub),
+                70.0,
+                p,
+                |ui| {
+                    if toggle_switch(ui, "sw_corners_copy", &mut self.apply_corners_on_copy, p)
+                        .changed()
+                    {
+                        self.saved_notice = false;
+                    }
+                },
+            );
+        });
+    }
+
+    fn paint_window_preview(&self, ui: &mut egui::Ui, t: &Strings, p: &ThemePalette) {
+        let desired_w = ui.available_width().max(320.0);
+        let desired_h = 136.0;
+        let (canvas, _) =
+            ui.allocate_exact_size(Vec2::new(desired_w, desired_h), egui::Sense::hover());
+        let painter = ui.painter_at(canvas);
+
+        // Clean theme-matched canvas background (no checkerboard on main preview)
+        painter.rect_filled(canvas, CornerRadius::same(8), p.bg_control);
+
+        let top_pad = 10.0;
+        let label_gap = 10.0;
+        let caption_h = 18.0;
+        let content_h = (desired_h - top_pad - label_gap - caption_h - 6.0).max(74.0);
+        let gap = 24.0;
+        let corner_box_size = content_h.clamp(78.0, 92.0);
+        let win_w = (desired_w - corner_box_size - gap - 36.0).clamp(180.0, 268.0);
+        let total_w = win_w + gap + corner_box_size;
+        let start_x = canvas.center().x - total_w * 0.5;
+
+        let win_rect = egui::Rect::from_min_size(
+            egui::Pos2::new(start_x, canvas.top() + top_pad),
+            Vec2::new(win_w, content_h),
+        );
+        let corner_rect = egui::Rect::from_min_size(
+            egui::Pos2::new(win_rect.right() + gap, canvas.top() + top_pad),
+            Vec2::splat(corner_box_size),
+        );
+
+        let inset_px = if self.window_inset_mode == "manual" {
+            self.window_inset_px as f32
+        } else {
+            2.0
+        };
+        let visual_inset = (inset_px * 0.75).clamp(0.0, 14.0);
+        let cropped_rect = egui::Rect::from_min_max(
+            win_rect.min + Vec2::splat(visual_inset),
+            win_rect.max - Vec2::splat(visual_inset),
+        );
+
+        let title_h = 22.0;
+        let active_rect = if self.crop_titlebar {
+            egui::Rect::from_min_max(
+                egui::Pos2::new(
+                    cropped_rect.left(),
+                    (cropped_rect.top() + title_h).min(cropped_rect.bottom() - 20.0),
+                ),
+                cropped_rect.max,
+            )
+        } else {
+            cropped_rect
+        };
+
+        let radius_f = match self.window_corner_mode.as_str() {
+            "none" => 0.0,
+            "custom" => self.window_corner_radius as f32,
+            _ => 8.0,
+        };
+        let radius_u8 = radius_f.clamp(0.0, 32.0).round() as u8;
+        let win_cr = CornerRadius::same(radius_u8);
+
+        // --- Left: full mock window (fixed size; only the crop frame shrinks inward) ---
+        let win_body_color = egui::Color32::from_rgb(24, 31, 46);
+        let win_bar_color = egui::Color32::from_rgb(38, 48, 70);
+        let is_auto_color = self.window_corner_fill == "auto_color";
+
+        if is_auto_color {
+            painter.rect_filled(win_rect, CornerRadius::ZERO, win_bar_color);
+        }
+
+        // Full window body stays fixed at win_rect
+        painter.rect_filled(win_rect, win_cr, win_body_color);
+
+        // Titlebar is always drawn so the user clearly sees what stays outside the crop frame
+        let tb_rect = egui::Rect::from_min_max(
+            win_rect.min,
+            egui::Pos2::new(
+                win_rect.right(),
+                (win_rect.top() + title_h).min(win_rect.bottom()),
+            ),
+        );
+        painter.rect_filled(
+            tb_rect,
+            CornerRadius {
+                nw: radius_u8,
+                ne: radius_u8,
+                sw: 0,
+                se: 0,
+            },
+            win_bar_color,
+        );
+        let cy = tb_rect.center().y;
+        for i in 0..3 {
+            painter.circle_filled(
+                egui::Pos2::new(tb_rect.right() - 11.0 - i as f32 * 11.0, cy),
+                2.4,
+                egui::Color32::from_white_alpha(140),
+            );
+        }
+        let pill = egui::Rect::from_min_size(
+            egui::Pos2::new(tb_rect.left() + 10.0, cy - 2.8),
+            Vec2::new(56.0, 5.6),
+        );
+        painter.rect_filled(pill, CornerRadius::same(3), egui::Color32::from_white_alpha(105));
+
+        let content_top = win_rect.top() + title_h + 10.0;
+        for (idx, frac) in [0.42_f32, 0.78, 0.56, 0.66].iter().enumerate() {
+            let y = content_top + idx as f32 * 12.0;
+            if y + 6.0 < win_rect.bottom() - 4.0 {
+                let line_rect = egui::Rect::from_min_size(
+                    egui::Pos2::new(win_rect.left() + 14.0, y),
+                    Vec2::new((win_rect.width() - 28.0) * frac, 5.5),
+                );
+                painter.rect_filled(
+                    line_rect,
+                    CornerRadius::same(3),
+                    egui::Color32::from_white_alpha(65),
+                );
+            }
+        }
+
+        // Subtle dim over the cropped-out margin between win_rect and active_rect
+        let dim = egui::Color32::from_black_alpha(115);
+        if active_rect.top() > win_rect.top() {
+            painter.rect_filled(
+                egui::Rect::from_min_max(
+                    win_rect.min,
+                    egui::Pos2::new(win_rect.right(), active_rect.top()),
+                ),
+                CornerRadius::ZERO,
+                dim,
+            );
+        }
+        if active_rect.bottom() < win_rect.bottom() {
+            painter.rect_filled(
+                egui::Rect::from_min_max(
+                    egui::Pos2::new(win_rect.left(), active_rect.bottom()),
+                    win_rect.max,
+                ),
+                CornerRadius::ZERO,
+                dim,
+            );
+        }
+        if active_rect.left() > win_rect.left() {
+            painter.rect_filled(
+                egui::Rect::from_min_max(
+                    egui::Pos2::new(win_rect.left(), active_rect.top()),
+                    egui::Pos2::new(active_rect.left(), active_rect.bottom()),
+                ),
+                CornerRadius::ZERO,
+                dim,
+            );
+        }
+        if active_rect.right() < win_rect.right() {
+            painter.rect_filled(
+                egui::Rect::from_min_max(
+                    egui::Pos2::new(active_rect.right(), active_rect.top()),
+                    egui::Pos2::new(win_rect.right(), active_rect.bottom()),
+                ),
+                CornerRadius::ZERO,
+                dim,
+            );
+        }
+
+        // Orange outline wraps the kept area (shrinking inward on inset/titlebar crop)
+        painter.rect_stroke(
+            active_rect,
+            win_cr,
+            Stroke::new(1.6, p.accent),
+            egui::StrokeKind::Inside,
+        );
+
+        // Info text cleanly spaced below the mock window (no overlap)
+        let caption_y = win_rect.bottom() + label_gap + 12.0;
+        let badge = format!("{}: {:.0} px", t.set_win_preview_inset, inset_px);
+        painter.text(
+            egui::Pos2::new(win_rect.center().x, caption_y),
+            egui::Align2::CENTER_BOTTOM,
+            badge,
+            egui::FontId::proportional(11.0),
+            p.text_secondary,
+        );
+
+        // --- Right: zoomed corner preview showing real radius ---
+        let corner_painter = ui.painter_at(corner_rect);
+        let box_cr = CornerRadius::same(10);
+
+        if is_auto_color {
+            corner_painter.rect_filled(corner_rect, box_cr, win_bar_color);
+        } else {
+            // Subtle dark/light theme-matched grid inside the zoomed corner box only
+            let is_dark = p.bg_card.r() < 128;
+            let (c_a, c_b) = if is_dark {
+                (
+                    egui::Color32::from_rgb(46, 54, 70),
+                    egui::Color32::from_rgb(33, 40, 54),
+                )
+            } else {
+                (
+                    egui::Color32::from_rgb(220, 226, 235),
+                    egui::Color32::from_rgb(198, 206, 218),
+                )
+            };
+            let cell = 7.0;
+            let mut y = corner_rect.top();
+            let mut row = 0usize;
+            while y < corner_rect.bottom() {
+                let mut x = corner_rect.left();
+                let mut col = 0usize;
+                while x < corner_rect.right() {
+                    let r = egui::Rect::from_min_max(
+                        egui::Pos2::new(x, y),
+                        egui::Pos2::new(
+                            (x + cell).min(corner_rect.right()),
+                            (y + cell).min(corner_rect.bottom()),
+                        ),
+                    );
+                    corner_painter.rect_filled(
+                        r,
+                        CornerRadius::ZERO,
+                        if (row + col) % 2 == 0 { c_a } else { c_b },
+                    );
+                    x += cell;
+                    col += 1;
+                }
+                y += cell;
+                row += 1;
+            }
+        }
+
+        // Draw zoomed top-left corner extending past the right and bottom of corner_rect
+        let zoomed_r = (radius_f * 3.5).clamp(0.0, corner_box_size * 0.72).round() as u8;
+        let zoomed_off = 14.0 + (inset_px * 0.35).clamp(0.0, 6.0);
+        let zoomed_win = egui::Rect::from_min_max(
+            egui::Pos2::new(corner_rect.left() + zoomed_off, corner_rect.top() + zoomed_off),
+            egui::Pos2::new(corner_rect.right() + 40.0, corner_rect.bottom() + 40.0),
+        );
+        corner_painter.rect_filled(
+            zoomed_win,
+            CornerRadius {
+                nw: zoomed_r,
+                ne: 0,
+                sw: 0,
+                se: 0,
+            },
+            win_bar_color,
+        );
+        corner_painter.rect_stroke(
+            zoomed_win,
+            CornerRadius {
+                nw: zoomed_r,
+                ne: 0,
+                sw: 0,
+                se: 0,
+            },
+            Stroke::new(3.5, p.accent),
+            egui::StrokeKind::Inside,
+        );
+
+        // Clean border around the zoomed corner box
+        painter.rect_stroke(
+            corner_rect,
+            box_cr,
+            Stroke::new(1.0, p.border),
+            egui::StrokeKind::Inside,
+        );
+
+        // Dynamic radius label cleanly spaced below the zoomed corner box
+        let corner_label = format!("{} · {:.0} px", t.set_win_preview_corner, radius_f);
+        painter.text(
+            egui::Pos2::new(corner_rect.center().x, caption_y),
+            egui::Align2::CENTER_BOTTOM,
+            corner_label,
+            egui::FontId::proportional(11.0),
+            p.text_secondary,
+        );
     }
 }

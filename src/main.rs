@@ -12,7 +12,6 @@ mod tray;
 mod win_util;
 
 use config::Config;
-use overlay::ScreenshotOverlay;
 use std::env;
 use std::path::PathBuf;
 use std::process::Command;
@@ -129,71 +128,7 @@ fn show_error(message: &str) {
 }
 
 fn run_overlay_mode() {
-    let config = Config::load();
-    win_util::set_log_enabled(config.debug_log);
-    win_util::debug_log("overlay: started");
-    let t = i18n::tr_setting(&config.language);
-    let prev_hwnd = win_util::get_foreground_window_hwnd();
-    if let Some(h) = prev_hwnd {
-        win_util::debug_log(&format!(
-            "overlay: foreground before capture = {}",
-            win_util::describe_window_for_log(h)
-        ));
-    }
-
-    // 1. Capture desktop screenshot
-    let (desktop_img, vx, vy, vw, vh) = match win_util::capture_desktop(config.capture_cursor) {
-        Some(res) => res,
-        None => {
-            win_util::debug_log("overlay: capture_desktop returned None");
-            show_error(t.err_capture_screen);
-            return;
-        }
-    };
-
-    // 2. Scan visible windows and calculate occlusion
-    let windows = win_util::get_visible_windows(None);
-    win_util::debug_log(&format!("overlay: opening window {vw}x{vh} at ({vx},{vy}), {} windows", windows.len()));
-
-    // 3. Configure fullscreen borderless overlay
-    let native_options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_decorations(false)
-            .with_resizable(false)
-            .with_always_on_top()
-            .with_inner_size([vw as f32, vh as f32])
-            .with_position([vx as f32, vy as f32])
-            .with_active(true)
-            .with_taskbar(false)
-            .with_title("Peek Overlay"),
-        glow_options: eframe::egui_glow::GlowConfiguration {
-            vsync: false,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-
-    let restore_focus = config.restore_focus;
-    let app = ScreenshotOverlay::new(config, desktop_img, vx, vy, vw, vh, windows);
-
-    let res = eframe::run_native(
-        "Peek Overlay",
-        native_options,
-        Box::new(|cc| {
-            icons::initialize(&cc.egui_ctx);
-            Ok(Box::new(app))
-        }),
-    );
-    win_util::debug_log(&format!("overlay: eframe exited: {res:?}"));
-    if restore_focus {
-        if let Some(h) = prev_hwnd {
-            win_util::debug_log(&format!(
-                "overlay: restoring focus to {}",
-                win_util::describe_window_for_log(h)
-            ));
-            win_util::restore_foreground_window(h);
-        }
-    }
+    overlay::run_overlay_once();
 }
 
 fn run_daemon_mode() {
@@ -257,6 +192,19 @@ fn run_daemon_mode() {
             Err(e) => win_util::debug_log(&format!("daemon: WH_KEYBOARD_LL hook failed: {e:?}")),
         }
 
+        // Start the persistent hidden D3D11 overlay host so hotkeys show the
+        // overlay in ~15–30 ms without spawning a process or recreating D3D11/OpenGL.
+        let overlay_host = match overlay::OverlayHost::start() {
+            Ok(host) => {
+                win_util::debug_log("daemon: persistent D3D11 overlay host ready");
+                Some(host)
+            }
+            Err(e) => {
+                win_util::debug_log(&format!("daemon: D3D11 overlay host failed to start: {e}"));
+                None
+            }
+        };
+
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             let is_hotkey_trigger =
@@ -264,29 +212,35 @@ fn run_daemon_mode() {
                     || msg.message == WM_LL_HOTKEY;
 
             if is_hotkey_trigger {
-                let source = if msg.message == WM_LL_HOTKEY {
-                    "WH_KEYBOARD_LL"
+                if OVERLAY_ACTIVE.load(Ordering::Relaxed) {
+                    win_util::debug_log("daemon: ignoring hotkey trigger while overlay is active");
                 } else {
-                    "WM_HOTKEY"
-                };
-                win_util::debug_log(&format!("daemon: {source} received, spawning --overlay"));
-                OVERLAY_ACTIVE.store(true, Ordering::Relaxed);
-
-                // Spawn overlay process and wait for it, so a second hotkey press
-                // cannot open a second overlay on top of the first one.
-                let status = Command::new(&current_exe).arg("--overlay").status();
-                win_util::debug_log(&format!("daemon: --overlay exited with {status:?}"));
-
-                // Drain any hotkey messages queued while the overlay was open
-                // (e.g. repeated hotkey presses or tray clicks).
-                let mut stale = MSG::default();
-                while PeekMessageW(&mut stale, None, WM_HOTKEY, WM_HOTKEY, PM_REMOVE).as_bool() {}
-                while PeekMessageW(&mut stale, None, WM_LL_HOTKEY, WM_LL_HOTKEY, PM_REMOVE).as_bool() {}
-                OVERLAY_ACTIVE.store(false, Ordering::Relaxed);
-
-                if let Err(e) = status {
-                    let t = i18n::tr_setting(&config.language);
-                    show_error(&t.err_spawn_overlay_fmt.replace("{err}", &e.to_string()));
+                    let source = if msg.message == WM_LL_HOTKEY {
+                        "WH_KEYBOARD_LL"
+                    } else {
+                        "WM_HOTKEY"
+                    };
+                    if let Some(host) = &overlay_host {
+                        win_util::debug_log(&format!("daemon: {source} received, showing D3D11 overlay"));
+                        OVERLAY_ACTIVE.store(true, Ordering::Release);
+                        host.show();
+                    } else {
+                        win_util::debug_log(&format!("daemon: {source} received, spawning --overlay (fallback)"));
+                        match Command::new(&current_exe).arg("--overlay").spawn() {
+                            Ok(mut child) => {
+                                OVERLAY_ACTIVE.store(true, Ordering::Relaxed);
+                                std::thread::spawn(move || {
+                                    let status = child.wait();
+                                    win_util::debug_log(&format!("daemon: --overlay exited with {status:?}"));
+                                    OVERLAY_ACTIVE.store(false, Ordering::Relaxed);
+                                });
+                            }
+                            Err(e) => {
+                                let t = i18n::tr_setting(&config.language);
+                                show_error(&t.err_spawn_overlay_fmt.replace("{err}", &e.to_string()));
+                            }
+                        }
+                    }
                 }
             } else if msg.message == WM_RELOAD_CONFIG {
                 let _ = UnregisterHotKey(None, HOTKEY_ID);
@@ -322,6 +276,9 @@ fn run_daemon_mode() {
             DispatchMessageW(&msg);
         }
 
+        if let Some(mut host) = overlay_host {
+            host.shutdown();
+        }
         if let Ok(hook) = ll_hook {
             let _ = UnhookWindowsHookEx(hook);
         }
